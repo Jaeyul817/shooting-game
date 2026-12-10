@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>별빛의 모험 — 횡스크롤 액션</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#080d1c;color:#f4f6ff;font-family:system-ui,-apple-system,sans-serif;display:grid;min-height:100vh;place-items:center;padding:18px}
+.wrap{width:min(100%,1000px)}header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:0 0 12px}h1{font-size:clamp(20px,4vw,30px);margin:0;letter-spacing:-1px}.sub{color:#9eacd0;font-size:13px;margin-top:4px}.pill{border:1px solid #33436c;border-radius:999px;padding:7px 12px;color:#c9d5ff;font-size:12px}
+.gamebox{position:relative;border:1px solid #35436d;border-radius:18px;overflow:hidden;box-shadow:0 22px 70px #0009;background:#111a34}canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;touch-action:none}
+.hud{position:absolute;inset:12px 14px auto;display:flex;justify-content:space-between;pointer-events:none;font-weight:700;text-shadow:0 2px 5px #000}.hearts{color:#ff7f9a;letter-spacing:2px}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#071026b9;text-align:center;padding:20px}.panel{max-width:440px;background:#111b38ed;border:1px solid #526397;border-radius:18px;padding:25px;box-shadow:0 12px 50px #0008}.panel h2{margin:0 0 8px;font-size:27px}.panel p{color:#c0cbea;line-height:1.65;font-size:14px}.mainbtn{border:0;border-radius:12px;padding:12px 24px;background:linear-gradient(120deg,#7b8cff,#b47cff);color:white;font-size:16px;font-weight:800;cursor:pointer}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;color:#aab8dc;font-size:13px}.keys{display:flex;flex-wrap:wrap;gap:8px}.key{border:1px solid #40517e;border-bottom-width:3px;border-radius:7px;padding:5px 9px;color:#e4eaff}.touch{display:none;gap:8px}.touch button{background:#25345c;color:white;border:1px solid #6679b0;border-radius:12px;padding:13px 16px;font-weight:800;touch-action:none}
+@media(max-width:650px){header{align-items:start}.pill{display:none}.controls{align-items:flex-start;flex-direction:column}.touch{display:flex}.sub{font-size:12px}}
+</style>
+</head>
+<body><main class="wrap">
+<header><div><h1>✨ 별빛의 모험</h1><div class="sub">잊힌 숲을 지나 별의 문까지 — 작은 용사의 횡스크롤 모험</div></div><div class="pill">2D SIDE-SCROLL · BROWSER GAME</div></header>
+<div class="gamebox"><canvas id="game" width="960" height="540" aria-label="별빛의 모험 게임 화면"></canvas>
+<div class="hud"><div>❤️ <span id="hp" class="hearts">♥♥♥♥♥</span><div style="font-size:12px;color:#d8e2ff">코인 <span id="coins">0</span></div></div><div style="text-align:right">STAGE 1<div style="font-size:12px;color:#d8e2ff">별의 숲</div></div></div>
+<div class="overlay" id="overlay"><div class="panel"><h2 id="ovTitle">별빛의 모험</h2><p id="ovText">숲속의 작은 몬스터들을 물리치고 별의 문을 찾아가자!<br>코인을 모으고, 마지막 관문을 통과해 봐.</p><button class="mainbtn" id="start">모험 시작</button></div></div>
+</div>
+<div class="controls"><div class="keys"><span class="key">← → / A D 이동</span><span class="key">SPACE 점프</span><span class="key">J 공격</span></div><div class="touch"><button data-key="left">◀</button><button data-key="right">▶</button><button data-key="jump">점프</button><button data-key="attack">공격</button></div></div>
+</main>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d'),W=960,H=540;
+const $=id=>document.getElementById(id);
+let keys={},touch={},running=false,frame=0,camera=0,coins=0,hp=5,ended=false,won=false;
+const world=4600,ground=445;
+let player,foes,loot,particles,boss;
+function reset(){frame=0;camera=0;coins=0;hp=5;ended=false;won=false;player={x:80,y:ground-58,w:38,h:58,vx:0,vy:0,face:1,on:false,atk:0,inv:0};foes=[];loot=[];particles=[];boss={x:world-380,y:ground-100,w:88,h:100,hp:8,alive:true,flash:0};
+for(let x=500;x<world-500;x+=420){foes.push({x,y:ground-42,w:42,h:42,hp:2,alive:true,dir:1,base:x});loot.push({x:x+125,y:ground-65,taken:false});}
+for(let x=280;x<world-600;x+=510)loot.push({x,y:ground-115,taken:false});
+ui();}
+function ui(){$('hp').textContent='♥'.repeat(hp)+'♡'.repeat(5-hp);$('coins').textContent=coins;}
+function start(){reset();$('overlay').style.display='none';running=true;requestAnimationFrame(loop);}
+function finish(win){running=false;ended=true;won=win;$('ovTitle').textContent=win?'별의 문을 열었다!':'모험 종료';$('ovText').innerHTML=win?'축하해! 숲을 지나 별의 문에 도착했어.<br>모은 코인: '+coins+'개':'괜찮아! 다시 도전하면 더 멀리 갈 수 있어.<br>모은 코인: '+coins+'개';$('start').textContent='다시 도전';$('overlay').style.display='grid';}
+$('start').addEventListener('click',start);
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp',' ','ArrowDown'].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.key===' '&&!e.repeat)jump();if(e.key.toLowerCase()==='j'&&!e.repeat)attack();});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;const down=e=>{e.preventDefault();touch[k]=true;if(k==='jump')jump();if(k==='attack')attack();};const up=e=>{e.preventDefault();touch[k]=false;};b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointerleave',up);b.addEventListener('pointercancel',up);});
+function jump(){if(running&&player.on){player.vy=-14.5;player.on=false;}}
+function attack(){if(running&&player.atk<=0)player.atk=18;}
+function hit(){if(player.inv>0)return;hp--;player.inv=65;player.vy=-6;player.vx=-player.face*5;ui();if(hp<=0)finish(false);}
+function burst(x,y,color){for(let i=0;i<9;i++)particles.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.8)*-5,life:28,color});}
+function update(){
+frame++;let p=player,move=(keys.arrowright||keys.d||touch.right?1:0)-(keys.arrowleft||keys.a||touch.left?1:0);
+p.vx=move*4.5;if(move)p.face=move;p.x=Math.max(0,Math.min(world-p.w,p.x+p.vx));p.vy+=.68;p.y+=p.vy;
+if(p.y+p.h>=ground){p.y=ground-p.h;p.vy=0;p.on=true;}
+if(p.atk>0)p.atk--;if(p.inv>0)p.inv--;
+for(const f of foes){if(!f.alive)continue;f.x+=Math.sin((frame+f.base)*.025)*.8;if(Math.abs((p.x+p.w/2)-(f.x+f.w/2))<42&&p.y+p.h>f.y+5&&p.y<f.y+f.h){if(p.atk>0&&Math.abs(p.x-f.x)<75){f.hp=0;f.alive=false;burst(f.x+20,f.y+20,'#a5aaff');}else hit();}}
+if(p.atk>0){for(const f of foes){if(f.alive&&Math.abs((p.x+p.w/2)-(f.x+f.w/2))<78&&Math.abs(p.y-f.y)<80){f.hp--;if(f.hp<=0){f.alive=false;burst(f.x+20,f.y+20,'#a5aaff');}}}
+if(boss.alive&&Math.abs((p.x+p.w/2)-(boss.x+boss.w/2))<100&&p.y+p.h>boss.y){if(boss.flash<=0){boss.hp--;boss.flash=18;burst(boss.x+45,boss.y+40,'#ffd27a');if(boss.hp<=0){boss.alive=false;burst(boss.x+45,boss.y+40,'#ffeaa0');}}}}
+if(boss.flash>0)boss.flash--;
+if(boss.alive&&Math.abs((p.x+p.w/2)-(boss.x+boss.w/2))<65&&p.y+p.h>boss.y+10)hit();
+for(const l of loot){if(!l.taken&&Math.abs((p.x+p.w/2)-l.x)<28&&Math.abs((p.y+p.h/2)-l.y)<45){l.taken=true;coins++;ui();burst(l.x,l.y,'#ffe27a');}}
+for(const q of particles){q.x+=q.vx;q.y+=q.vy;q.vy+=.18;q.life--;}particles=particles.filter(q=>q.life>0);
+camera=Math.max(0,Math.min(world-W,p.x-W*.34));
+if(p.x>world-140&&!boss.alive)finish(true);
+}
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function draw(){
+ctx.clearRect(0,0,W,H);let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#17234c');g.addColorStop(.7,'#46527c');g.addColorStop(1,'#d28b83');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+for(let i=0;i<85;i++){let x=((i*137-camera*.16)%(W+30)+W+30)%(W+30),y=(i*71)%310;ctx.fillStyle=i%3?'#ffffff99':'#ffe6a8';ctx.fillRect(x,y,2,2);}
+ctx.fillStyle='#29385b';for(let i=0;i<12;i++){let x=i*180-camera*.35;ctx.beginPath();ctx.moveTo(x,ground);ctx.lineTo(x+75,185+(i%3)*40);ctx.lineTo(x+160,ground);ctx.fill();}
+ctx.fillStyle='#1b3044';ctx.fillRect(0,ground,W,H-ground);
+for(let i=0;i<24;i++){let x=i*190-camera*.75;rounded(x,ground-115-(i%3)*17,20,115+(i%3)*17,10,'#244b4b');ctx.beginPath();ctx.arc(x+10,ground-115-(i%3)*17,47,0,Math.PI*2);ctx.fillStyle='#285e58';ctx.fill();}
+ctx.fillStyle='#52715c';ctx.fillRect(0,ground,W,9);
+for(let x=0;x<world;x+=100){let sx=x-camera;if(sx>-20&&sx<W+20){ctx.fillStyle='#6b876a';ctx.fillRect(sx,ground+18,3,8);}}
+for(const l of loot){if(l.taken)continue;let x=l.x-camera;if(x<-20||x>W+20)continue;ctx.save();ctx.translate(x,l.y+Math.sin(frame*.08+l.x)*5);ctx.fillStyle='#ffe17c';ctx.shadowColor='#ffe17c';ctx.shadowBlur=18;ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.fill();ctx.restore();}
+for(const f of foes){if(!f.alive)continue;let x=f.x-camera;if(x<-60||x>W+60)continue;rounded(x,f.y+8,f.w,f.h-8,14,'#8876c9');rounded(x+8,f.y,f.w-16,27,12,'#a99be8');ctx.fillStyle='#202447';ctx.fillRect(x+10,f.y+12,5,5);ctx.fillRect(x+27,f.y+12,5,5);}
+if(boss.alive){let x=boss.x-camera;if(x>-130&&x<W+130){rounded(x,boss.y,boss.w,boss.h,25,boss.flash?'#fff0b4':'#bd668a');rounded(x+15,boss.y+18,58,35,15,'#ed9db2');ctx.fillStyle='#342443';ctx.fillRect(x+28,boss.y+30,7,7);ctx.fillRect(x+55,boss.y+30,7,7);rounded(x+10,boss.y-18,68,9,5,'#30304b');rounded(x+10,boss.y-18,68*boss.hp/8,9,5,'#ffcc75');}}
+let p=player,x=p.x-camera;if(!(p.inv>0&&frame%8<4)){rounded(x+7,p.y+17,25,37,8,'#e9edf8');rounded(x+5,p.y,29,25,10,'#493b70');ctx.fillStyle='#25213b';ctx.fillRect(x+10,p.y+10,4,4);ctx.fillRect(x+24,p.y+10,4,4);rounded(x+3,p.y+48,13,10,4,'#ffcf75');rounded(x+22,p.y+48,13,10,4,'#ffcf75');}
+if(p.atk>0){ctx.strokeStyle='#fff0a6';ctx.lineWidth=7;ctx.beginPath();ctx.arc(x+19+(p.face>0?35:-35),p.y+30,32,-1.1,1.1);ctx.stroke();}
+for(const q of particles){ctx.globalAlpha=q.life/28;ctx.fillStyle=q.color;ctx.fillRect(q.x-camera,q.y,5,5);ctx.globalAlpha=1;}
+let gate=world-75-camera;rounded(gate,ground-145,48,145,14,boss.alive?'#4c5271':'#e7c878');if(!boss.alive){ctx.strokeStyle='#fff3b0';ctx.lineWidth=5;ctx.strokeRect(gate+9,ground-133,30,122);}
+ctx.fillStyle='#fff';ctx.font='bold 14px system-ui';ctx.fillText('별의 문',Math.max(10,gate-4),ground-155);
+}
+function loop(){if(!running)return;update();draw();requestAnimationFrame(loop);}
+reset();draw();
+})();
+</script></body></html>
