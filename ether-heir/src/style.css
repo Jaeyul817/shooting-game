@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+
+:root {
+  color-scheme: dark;
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+  background: #101b1b;
+  color: #f4f4e9;
+}
+* { box-sizing: border-box; }
+html, body, #game { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { background: #101b1b; }
+canvas { display: block; width: 100%; height: 100%; }
+#hud {
+  position: fixed; z-index: 5; inset: 0 0 auto 0; padding: 20px 24px;
+  display: flex; align-items: flex-start; justify-content: space-between;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(5,13,13,.68), transparent);
+}
+.brand { font-weight: 900; letter-spacing: .04em; font-size: 17px; text-shadow: 0 2px 12px #000; }
+.brand span { display: block; margin-top: 4px; color: #a9c6b5; font-size: 9px; letter-spacing: .2em; font-weight: 500; }
+.location { border: 1px solid rgba(230,245,226,.35); background: rgba(13,31,25,.55); padding: 7px 13px; border-radius: 999px; font-size: 12px; }
+.help { position: absolute; top: 76px; right: 24px; color: rgba(255,255,255,.75); font-size: 11px; text-shadow: 0 1px 5px #000; }
+#crosshair { position: fixed; z-index: 4; left: 50%; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.8); box-shadow: 0 0 8px #000; transform: translate(-50%,-50%); pointer-events: none; }
+#intro { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; background: linear-gradient(135deg, rgba(5,18,18,.82), rgba(8,28,21,.62)); backdrop-filter: blur(5px); }
+.intro-panel { width: min(440px, calc(100vw - 36px)); padding: 38px; border: 1px solid rgba(219,238,214,.22); border-radius: 18px; background: rgba(14,29,26,.82); box-shadow: 0 24px 80px rgba(0,0,0,.35); text-align: center; }
+.eyebrow { color: #a9d6b5; letter-spacing: .22em; font-size: 10px; font-weight: 700; }
+h1 { margin: 12px 0 8px; font-size: clamp(32px, 7vw, 48px); letter-spacing: -.06em; }
+.intro-panel p:not(.eyebrow) { color: #c2d0c7; font-size: 13px; }
+button { margin-top: 20px; border: 0; border-radius: 8px; padding: 13px 30px; color: #102019; background: #c5e4c7; font: inherit; font-weight: 900; cursor: pointer; transition: transform .15s, background .15s; }
+button:hover { transform: translateY(-2px); background: #e0f3dc; }
+.intro-panel small { display: block; margin-top: 16px; color: #91a49a; font-size: 10px; }
+#loading { position: fixed; z-index: 20; inset: auto 0 20px; text-align: center; color: #c9e4cd; font-size: 11px; pointer-events: none; }
+@media (max-width: 700px) {
+  #hud { padding: 14px; }
+  .help { top: 67px; left: 14px; right: auto; font-size: 10px; }
+  .location { font-size: 10px; }
+}
