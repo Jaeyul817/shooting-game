@@ -351,9 +351,19 @@ function animate() {
   if(move.lengthSq()>0) {
     move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
     const speed=keys.ShiftLeft||keys.ShiftRight?25:14;
-    player.position.x+=move.x*speed*dt;
-    player.position.z+=move.z*speed*dt;
-    player.rotation.y=Math.atan2(move.x,move.z);
+    const stepX=move.x*speed*dt;
+    const stepZ=move.z*speed*dt;
+    const nextX=clamp(player.position.x+stepX,-HALF+12,HALF-12);
+    const nextZ=clamp(player.position.z+stepZ,-HALF+12,HALF-12);
+    const currentGround=heightAt(player.position.x,player.position.z);
+    const nextGround=heightAt(nextX,nextZ);
+    const horizontalStep=Math.hypot(stepX,stepZ);
+    // Walking cannot snap the player up a cliff face; steep upward surfaces need the later climbing skill.
+    if(nextGround-currentGround <= Math.max(0.8,horizontalStep*0.9)) {
+      player.position.x=nextX;
+      player.position.z=nextZ;
+      player.rotation.y=Math.atan2(move.x,move.z);
+    }
   }
   player.position.x=clamp(player.position.x,-HALF+12,HALF-12);
   player.position.z=clamp(player.position.z,-HALF+12,HALF-12);
