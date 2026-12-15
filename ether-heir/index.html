@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101b1b" />
+  <title>에테르의 계승자 — 시작의 숲</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game">
+    <div id="hud">
+      <div class="brand">에테르의 계승자 <span>STARTING FOREST · BLOCKOUT 01</span></div>
+      <div class="location" id="location">중앙 초원</div>
+      <div class="help">WASD 이동 · 마우스 시점 · Space 점프 · Shift 달리기 · 클릭하여 마우스 고정</div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="intro">
+      <div class="intro-panel">
+        <p class="eyebrow">ETHER HEIR / REGION 01</p>
+        <h1>시작의 숲</h1>
+        <p>2km × 2km 오픈월드 지형 블록아웃</p>
+        <button id="start">탐험 시작</button>
+        <small>마우스를 클릭하면 시점 조작이 활성화됩니다.</small>
+      </div>
+    </div>
+    <div id="loading">월드 생성 중...</div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
