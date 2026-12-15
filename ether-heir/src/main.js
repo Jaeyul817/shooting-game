@@ -1,0 +1,367 @@
+import * as THREE from "three";
+
+const WORLD_SIZE = 2000;
+const HALF = WORLD_SIZE / 2;
+const GRID = 100;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bc8d1);
+scene.fog = new THREE.FogExp2(0x9bc8d1, 0.00048);
+
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 3200);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.querySelector("#game").prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xd9efff, 0x526044, 2.0));
+const sun = new THREE.DirectionalLight(0xfff0d7, 2.25);
+sun.position.set(-420, 780, 500);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -1150;
+sun.shadow.camera.right = 1150;
+sun.shadow.camera.top = 1150;
+sun.shadow.camera.bottom = -1150;
+sun.shadow.normalBias = 0.035;
+scene.add(sun);
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const gauss = (x, z, cx, cz, sx, sz) => Math.exp(-(((x-cx)/sx)**2 + ((z-cz)/sz)**2));
+function heightAt(x, z) {
+  let h = 62;
+  h += 42 * gauss(x,z,0,780,430,300);       // ancient northern rise
+  h += 38 * gauss(x,z,-660,260,360,430);   // wolf forest ridge
+  h += 26 * gauss(x,z,610,350,420,340);    // lake highland
+  h += 32 * gauss(x,z,650,-470,420,390);   // canyon rim
+  h += 18 * gauss(x,z,-560,-410,330,360);  // cave ridge
+  h += 12 * Math.sin(x * 0.006) * Math.cos(z * 0.005);
+  h += 7 * Math.sin((x + z) * 0.012) * Math.cos(z * 0.009);
+  // broad central valley
+  h -= 16 * gauss(x,z,0,120,540,480);
+  // lake basin
+  h -= 28 * gauss(x,z,650,300,245,190);
+  // giant canyon: broad depressed floor with steep shoulders
+  const dx = (x - 650) / 330;
+  const dz = (z + 500) / 265;
+  const r = Math.sqrt(dx*dx + dz*dz);
+  h -= 105 * (1 - smooth(0.72, 1.2, r));
+  h += 15 * Math.sin(x * 0.018) * Math.sin(z * 0.015) * smooth(0.75, 1.3, r);
+  // town plateau
+  h += 5 * gauss(x,z,0,-750,260,220);
+  return h;
+}
+
+function makeTerrain() {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  const color = new THREE.Color();
+  for (let iz = 0; iz <= GRID; iz++) {
+    const z = -HALF + WORLD_SIZE * iz / GRID;
+    for (let ix = 0; ix <= GRID; ix++) {
+      const x = -HALF + WORLD_SIZE * ix / GRID;
+      const y = heightAt(x,z);
+      positions.push(x,y,z);
+      const slopeNoise = Math.sin(x*.018 + z*.013) * .035;
+      if (y < 12) color.set(0x766b54);
+      else if (y > 145) color.set(0x667b58);
+      else if (x > 300 && z > 30 && z < 570) color.set(0x82956a);
+      else color.set(0x71965e);
+      color.offsetHSL(0, 0, slopeNoise);
+      colors.push(color.r,color.g,color.b);
+    }
+  }
+  for (let iz = 0; iz < GRID; iz++) {
+    for (let ix = 0; ix < GRID; ix++) {
+      const a = iz * (GRID+1) + ix;
+      const b = a + 1;
+      const c = a + GRID + 1;
+      const d = c + 1;
+      indices.push(a,c,b,b,c,d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1 }));
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+makeTerrain();
+
+function addLabel(text, x, z, color = "#f4f3dc") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512; canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(14,31,27,.72)";
+  ctx.strokeStyle = "rgba(236,238,210,.7)";
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.roundRect(8,8,496,112,22); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.font = "bold 42px sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text,256,64);
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthTest:false }));
+  sprite.position.set(x, heightAt(x,z)+48, z);
+  sprite.scale.set(100,25,1);
+  scene.add(sprite);
+}
+
+function addPath(points, radius=3) {
+  const curvePoints = points.map(([x,z]) => new THREE.Vector3(x,heightAt(x,z)+1.1,z));
+  const curve = new THREE.CatmullRomCurve3(curvePoints);
+  const mesh = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, Math.max(24,points.length*12), radius, 6, false),
+    new THREE.MeshStandardMaterial({ color:0x9b8967, roughness:1 })
+  );
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
+function addTree(x,z,scale=1) {
+  const y = heightAt(x,z);
+  const group = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.2*scale,2*scale,12*scale,7), new THREE.MeshStandardMaterial({color:0x59402c, roughness:1}));
+  trunk.position.y = 6*scale; trunk.castShadow = true; group.add(trunk);
+  const greens = [0x315b3d,0x3d7045,0x527c49];
+  for (let i=0;i<3;i++) {
+    const crown = new THREE.Mesh(new THREE.ConeGeometry((8-i*1.2)*scale,13*scale,7), new THREE.MeshStandardMaterial({color:greens[i], roughness:1}));
+    crown.position.y = (13+i*5)*scale; crown.castShadow = true; crown.receiveShadow = true; group.add(crown);
+  }
+  group.position.set(x,y,z);
+  scene.add(group);
+}
+
+let seed = 41827;
+function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function scatterForest(cx,cz,rx,rz,count,avoidLake=false) {
+  for(let i=0;i<count;i++) {
+    const x = cx + (rand()*2-1)*rx;
+    const z = cz + (rand()*2-1)*rz;
+    if (x < -HALF+15 || x > HALF-15 || z < -HALF+15 || z > HALF-15) continue;
+    if (avoidLake && Math.hypot((x-650)/245,(z-300)/190)<1.05) continue;
+    if (Math.hypot((x-650)/330,(z+500)/265)<1.04) continue;
+    if (Math.hypot(x/190,(z+750)/150)<1.15) continue;
+    addTree(x,z,0.7+rand()*0.7);
+  }
+}
+scatterForest(-660,280,310,390,210);
+scatterForest(-250,760,250,180,55);
+scatterForest(50,-100,180,260,35);
+scatterForest(820,600,150,180,45);
+
+function addRock(x,z,s=1,color=0x77786b) {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s*5,0),new THREE.MeshStandardMaterial({color,roughness:1}));
+  rock.position.set(x,heightAt(x,z)+s*2,z);
+  rock.scale.set(1.3,0.8,1);
+  rock.rotation.set(rand(),rand(),rand());
+  rock.castShadow=true; rock.receiveShadow=true; scene.add(rock);
+}
+for(let i=0;i<75;i++) {
+  const x = 650+(rand()*2-1)*280, z=-500+(rand()*2-1)*220;
+  addRock(x,z,0.6+rand()*1.5,0x77786b);
+}
+
+function addWater() {
+  const water = new THREE.Mesh(
+    new THREE.CircleGeometry(205,72),
+    new THREE.MeshStandardMaterial({color:0x4fabb8,roughness:.22,metalness:.12,transparent:true,opacity:.86})
+  );
+  water.rotation.x=-Math.PI/2;
+  water.position.set(650, heightAt(650,300)+9, 300);
+  water.receiveShadow=true;
+  scene.add(water);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(208,3,8,96),new THREE.MeshStandardMaterial({color:0xb7d9c9,roughness:.7}));
+  ring.rotation.x=Math.PI/2; ring.position.copy(water.position); ring.position.y+=.3; scene.add(ring);
+  // Waterfall curtain at the southern lake outlet, falling toward the lower ravine.
+  const fall = new THREE.Mesh(
+    new THREE.PlaneGeometry(76,58,1,1),
+    new THREE.MeshStandardMaterial({color:0x9be5e7,transparent:true,opacity:.72,roughness:.18,side:THREE.DoubleSide})
+  );
+  fall.position.set(650, heightAt(650,300)-20, 90);
+  fall.rotation.y=Math.PI;
+  scene.add(fall);
+  for(let i=0;i<14;i++) {
+    const mist = new THREE.Mesh(new THREE.SphereGeometry(3+rand()*5,8,6),new THREE.MeshBasicMaterial({color:0xc5eeee,transparent:true,opacity:.24}));
+    mist.position.set(650+(rand()-.5)*65,heightAt(650,300)-48+rand()*15,75+rand()*35);
+    scene.add(mist);
+  }
+}
+addWater();
+
+function addRuins() {
+  const stone = new THREE.MeshStandardMaterial({color:0x9a9b85,roughness:1});
+  for(let i=0;i<8;i++) {
+    const angle=i*Math.PI/4;
+    const x=Math.cos(angle)*55, z=800+Math.sin(angle)*55;
+    const pillar=new THREE.Mesh(new THREE.CylinderGeometry(5,6,27,8),stone);
+    pillar.position.set(x,heightAt(x,z)+13.5,z); pillar.castShadow=true; scene.add(pillar);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(15,4,15),stone);
+    cap.position.set(x,heightAt(x,z)+28,z); scene.add(cap);
+  }
+  const floor=new THREE.Mesh(new THREE.CylinderGeometry(78,78,3,12),stone);
+  floor.position.set(0,heightAt(0,800)+1,800); floor.receiveShadow=true; scene.add(floor);
+}
+
+function addVillage() {
+  const stone = new THREE.MeshStandardMaterial({color:0x9a927d,roughness:1});
+  const wood = new THREE.MeshStandardMaterial({color:0x78563a,roughness:1});
+  const roof = new THREE.MeshStandardMaterial({color:0x75433a,roughness:1});
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(52,40),stone);
+  plaza.rotation.x=-Math.PI/2; plaza.position.set(0,heightAt(0,-750)+.5,-750); scene.add(plaza);
+  const fountain = new THREE.Mesh(new THREE.CylinderGeometry(10,12,3,16),new THREE.MeshStandardMaterial({color:0xb5c0b5}));
+  fountain.position.set(0,heightAt(0,-750)+2,-750); scene.add(fountain);
+  const positions=[[-75,-690],[-105,-790],[70,-680],[105,-785],[-70,-850],[70,-860],[-145,-710],[145,-720]];
+  positions.forEach(([x,z],i)=>{
+    const baseY=heightAt(x,z);
+    const w=24+(i%3)*5, d=20+(i%2)*6, h=13+(i%3)*2;
+    const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),wood);
+    body.position.set(x,baseY+h/2,z); body.castShadow=true; body.receiveShadow=true; scene.add(body);
+    const r=new THREE.Mesh(new THREE.ConeGeometry(w*.78,12,4),roof);
+    r.position.set(x,baseY+h+6,z); r.rotation.y=Math.PI/4; r.castShadow=true; scene.add(r);
+  });
+  // Guild: larger multi-storey landmark on the north side of the plaza.
+  const guild=new THREE.Mesh(new THREE.BoxGeometry(48,34,38),new THREE.MeshStandardMaterial({color:0x8d7657,roughness:.95}));
+  guild.position.set(0,heightAt(0,-665)+17,-665); guild.castShadow=true; scene.add(guild);
+  const guildRoof=new THREE.Mesh(new THREE.ConeGeometry(34,17,4),roof);
+  guildRoof.position.set(0,heightAt(0,-665)+42,-665); guildRoof.rotation.y=Math.PI/4; scene.add(guildRoof);
+}
+
+function addCaveEntrance() {
+  const x=-550,z=-400,y=heightAt(x,z);
+  const rockMat=new THREE.MeshStandardMaterial({color:0x555c50,roughness:1});
+  const arch=new THREE.Mesh(new THREE.TorusGeometry(18,5,8,18,Math.PI),rockMat);
+  arch.position.set(x,y+5,z); arch.rotation.z=Math.PI; arch.scale.set(1.5,1,1); arch.castShadow=true; scene.add(arch);
+  const dark=new THREE.Mesh(new THREE.CircleGeometry(16,24),new THREE.MeshBasicMaterial({color:0x101718}));
+  dark.position.set(x,y+3,z+1); dark.scale.set(1.5,1,1); scene.add(dark);
+}
+
+function addCanyonFloor() {
+  // A pale winding river marks the lowest traversable part of the canyon.
+  const pts=[];
+  for(let i=0;i<=14;i++) {
+    const z=-760+i*37;
+    const x=650+Math.sin(i*.55)*105;
+    pts.push([x,z]);
+  }
+  const curve=new THREE.CatmullRomCurve3(pts.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+2,z)));
+  const river=new THREE.Mesh(new THREE.TubeGeometry(curve,120,5,7,false),new THREE.MeshStandardMaterial({color:0x579ca7,roughness:.35}));
+  scene.add(river);
+}
+addRuins();
+addVillage();
+addCaveEntrance();
+addCanyonFloor();
+
+// Main routes are subtle guide paths, not barriers; free exploration remains possible.
+addPath([[0,-750],[0,-520],[20,-300],[0,-80],[0,160],[0,430],[0,800]],3.2);
+addPath([[0,120],[-240,180],[-460,250],[-650,280]],2.4);
+addPath([[0,160],[250,220],[450,280],[650,300]],2.4);
+addPath([[0,-250],[220,-340],[440,-430],[650,-500]],2.4);
+addPath([[-100,-300],[-280,-350],[-440,-390],[-550,-400]],2.2);
+
+addLabel("고대 유적",0,800);
+addLabel("늑대 숲",-660,280);
+addLabel("중앙 초원",0,150);
+addLabel("정령 호수",650,300);
+addLabel("거대 협곡",650,-500);
+addLabel("다갈래 동굴",-550,-400);
+addLabel("모험가 마을",0,-750);
+
+const player = new THREE.Group();
+const body = new THREE.Mesh(new THREE.CapsuleGeometry(2.2,5,4,8),new THREE.MeshStandardMaterial({color:0x293e45,roughness:.8}));
+body.position.y=5.2; body.castShadow=true; player.add(body);
+const head = new THREE.Mesh(new THREE.SphereGeometry(2.1,12,10),new THREE.MeshStandardMaterial({color:0xe0bd9d,roughness:.8}));
+head.position.y=10; head.castShadow=true; player.add(head);
+const cloak = new THREE.Mesh(new THREE.BoxGeometry(4.8,5.5,1.1),new THREE.MeshStandardMaterial({color:0x47715d,roughness:1}));
+cloak.position.set(0,5.7,-1.5); player.add(cloak);
+player.position.set(0,heightAt(0,0),0);
+scene.add(player);
+
+const keys = {};
+let yaw=0, pitch=-0.18, velocityY=0, grounded=true, locked=false;
+const move = new THREE.Vector3();
+const cameraTarget = new THREE.Vector3();
+const cameraOffset = new THREE.Vector3();
+const intro = document.querySelector("#intro");
+const loading = document.querySelector("#loading");
+loading.style.display="none";
+
+document.querySelector("#start").addEventListener("click",()=>{
+  intro.style.display="none";
+  renderer.domElement.requestPointerLock?.();
+});
+renderer.domElement.addEventListener("click",()=>{
+  if(intro.style.display==="none" && !locked) renderer.domElement.requestPointerLock?.();
+});
+document.addEventListener("pointerlockchange",()=>{locked=document.pointerLockElement===renderer.domElement;});
+document.addEventListener("mousemove",e=>{
+  if(!locked)return;
+  yaw-=e.movementX*.0022;
+  pitch=clamp(pitch-e.movementY*.0018,-.75,.28);
+});
+document.addEventListener("keydown",e=>{
+  keys[e.code]=true;
+  if(["Space","ArrowUp","ArrowDown"].includes(e.code)) e.preventDefault();
+  if(e.code==="Space" && grounded){velocityY=18;grounded=false;}
+});
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+function regionName(x,z) {
+  if(Math.hypot(x/180,(z+750)/160)<1.5)return "모험가 마을";
+  if(Math.hypot((x-650)/250,(z-300)/200)<1.25)return "정령 호수";
+  if(Math.hypot((x-650)/360,(z+500)/290)<1.2)return "거대 협곡";
+  if(Math.hypot((x+550)/220,(z+400)/220)<1.2)return "다갈래 동굴";
+  if(Math.hypot((x+660)/350,(z-280)/420)<1.15)return "늑대 숲";
+  if(z>600)return "고대 유적";
+  return "중앙 초원";
+}
+
+const clock=new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.04);
+  const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+  const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+  move.set(side,0,-forward);
+  if(move.lengthSq()>0) {
+    move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+    const speed=keys.ShiftLeft||keys.ShiftRight?25:14;
+    player.position.x+=move.x*speed*dt;
+    player.position.z+=move.z*speed*dt;
+    player.rotation.y=Math.atan2(move.x,move.z);
+  }
+  player.position.x=clamp(player.position.x,-HALF+12,HALF-12);
+  player.position.z=clamp(player.position.z,-HALF+12,HALF-12);
+  velocityY-=42*dt;
+  player.position.y+=velocityY*dt;
+  const ground=heightAt(player.position.x,player.position.z);
+  if(player.position.y<=ground){player.position.y=ground;velocityY=0;grounded=true;}
+  cameraTarget.set(player.position.x,player.position.y+8,player.position.z);
+  const distance=24;
+  cameraOffset.set(Math.sin(yaw)*distance*Math.cos(pitch),12+Math.sin(pitch)*distance,Math.cos(yaw)*distance*Math.cos(pitch));
+  camera.position.lerp(cameraTarget.clone().add(cameraOffset),1-Math.pow(.001,dt));
+  camera.lookAt(cameraTarget);
+  document.querySelector("#location").textContent=regionName(player.position.x,player.position.z);
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+});
