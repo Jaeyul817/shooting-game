@@ -130,20 +130,7 @@ function addPath(points, radius=3) {
   scene.add(mesh);
 }
 
-function addTree(x,z,scale=1) {
-  const y = heightAt(x,z);
-  const group = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.2*scale,2*scale,12*scale,7), new THREE.MeshStandardMaterial({color:0x59402c, roughness:1}));
-  trunk.position.y = 6*scale; trunk.castShadow = true; group.add(trunk);
-  const greens = [0x315b3d,0x3d7045,0x527c49];
-  for (let i=0;i<3;i++) {
-    const crown = new THREE.Mesh(new THREE.ConeGeometry((8-i*1.2)*scale,13*scale,7), new THREE.MeshStandardMaterial({color:greens[i], roughness:1}));
-    crown.position.y = (13+i*5)*scale; crown.castShadow = true; crown.receiveShadow = true; group.add(crown);
-  }
-  group.position.set(x,y,z);
-  scene.add(group);
-}
-
+const treeInstances = [];
 let seed = 41827;
 function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
 function scatterForest(cx,cz,rx,rz,count,avoidLake=false) {
@@ -154,13 +141,38 @@ function scatterForest(cx,cz,rx,rz,count,avoidLake=false) {
     if (avoidLake && Math.hypot((x-650)/245,(z-300)/190)<1.05) continue;
     if (Math.hypot((x-650)/330,(z+500)/265)<1.04) continue;
     if (Math.hypot(x/190,(z+750)/150)<1.15) continue;
-    addTree(x,z,0.7+rand()*0.7);
+    treeInstances.push({x,z,scale:0.7+rand()*0.7,rotation:rand()*Math.PI*2});
   }
+}
+function buildForestInstances() {
+  const greens=[0x315b3d,0x3d7045,0x527c49];
+  const trunkGeo=new THREE.CylinderGeometry(1.2,2,12,7);
+  trunkGeo.translate(0,6,0);
+  const trunkMesh=new THREE.InstancedMesh(trunkGeo,new THREE.MeshStandardMaterial({color:0x59402c,roughness:1}),treeInstances.length);
+  const crownMeshes=greens.map((green,i)=>{
+    const geo=new THREE.ConeGeometry(8-i*1.2,13,7);
+    geo.translate(0,13+i*5,0);
+    return new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({color:green,roughness:1}),treeInstances.length);
+  });
+  const dummy=new THREE.Object3D();
+  treeInstances.forEach((tree,index)=>{
+    dummy.position.set(tree.x,heightAt(tree.x,tree.z),tree.z);
+    dummy.rotation.set(0,tree.rotation,0);
+    dummy.scale.setScalar(tree.scale);
+    dummy.updateMatrix();
+    trunkMesh.setMatrixAt(index,dummy.matrix);
+    crownMeshes.forEach(mesh=>mesh.setMatrixAt(index,dummy.matrix));
+  });
+  trunkMesh.castShadow=true;
+  trunkMesh.receiveShadow=true;
+  scene.add(trunkMesh);
+  crownMeshes.forEach(mesh=>{mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);});
 }
 scatterForest(-660,280,310,390,210);
 scatterForest(-250,760,250,180,55);
 scatterForest(50,-100,180,260,35);
 scatterForest(820,600,150,180,45);
+buildForestInstances();
 
 function addRock(x,z,s=1,color=0x77786b) {
   const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s*5,0),new THREE.MeshStandardMaterial({color,roughness:1}));
