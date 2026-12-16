@@ -405,7 +405,7 @@ function animate() {
     const nextGround=heightAt(nextX,nextZ);
     const horizontalStep=Math.hypot(stepX,stepZ);
     // Walking cannot snap the player up a cliff face; steep upward surfaces need the later climbing skill.
-    if(nextGround-currentGround <= Math.max(0.8,horizontalStep*0.9)) {
+    if(nextGround-currentGround <= Math.max(0.65,horizontalStep*0.65)) {
       player.position.x=nextX;
       player.position.z=nextZ;
       player.rotation.y=Math.atan2(move.x,move.z);
