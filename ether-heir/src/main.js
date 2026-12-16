@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 const WORLD_SIZE = 2000;
 const HALF = WORLD_SIZE / 2;
-const GRID = 100;
+const GRID = 200;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bc8d1);
 scene.fog = new THREE.FogExp2(0x9bc8d1, 0.00048);
@@ -45,6 +45,9 @@ function heightAt(x, z) {
   h += 18 * gauss(x,z,-560,-410,330,360);  // cave ridge
   h += 12 * Math.sin(x * 0.006) * Math.cos(z * 0.005);
   h += 7 * Math.sin((x + z) * 0.012) * Math.cos(z * 0.009);
+  // Low-amplitude terrain detail prevents the broad regions from looking perfectly smooth.
+  h += 1.8 * Math.sin(x * 0.034) * Math.cos(z * 0.031);
+  h += 1.1 * Math.sin((x - z) * 0.061);
   // broad central valley
   h -= 16 * gauss(x,z,0,120,540,480);
   // lake basin
