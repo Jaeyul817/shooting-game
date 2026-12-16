@@ -186,32 +186,74 @@ for(let i=0;i<75;i++) {
   addRock(x,z,0.6+rand()*1.5,0x77786b);
 }
 
+const waterAnimations = [];
+const waterfallAnimations = [];
+const mistAnimations = [];
+
 function addWater() {
+  const waterGeometry = new THREE.CircleGeometry(205,72);
+  const waterBase = waterGeometry.attributes.position.array.slice();
   const water = new THREE.Mesh(
-    new THREE.CircleGeometry(205,72),
+    waterGeometry,
     new THREE.MeshStandardMaterial({color:0x4fabb8,roughness:.22,metalness:.12,transparent:true,opacity:.86})
   );
   water.rotation.x=-Math.PI/2;
   water.position.set(650, heightAt(650,300)+9, 300);
   water.receiveShadow=true;
   scene.add(water);
+  waterAnimations.push({geometry:waterGeometry,base:waterBase});
+
   const ring = new THREE.Mesh(new THREE.TorusGeometry(208,3,8,96),new THREE.MeshStandardMaterial({color:0xb7d9c9,roughness:.7}));
   ring.rotation.x=Math.PI/2; ring.position.copy(water.position); ring.position.y+=.3; scene.add(ring);
-  // Waterfall curtain at the southern lake outlet, falling toward the lower ravine.
-  const fall = new THREE.Mesh(
-    new THREE.PlaneGeometry(76,58,1,1),
-    new THREE.MeshStandardMaterial({color:0x9be5e7,transparent:true,opacity:.72,roughness:.18,side:THREE.DoubleSide})
-  );
+
+  // Subdivided curtain: vertex motion gives the waterfall a flowing surface.
+  const fallGeometry = new THREE.PlaneGeometry(76,58,18,24);
+  const fallBase = fallGeometry.attributes.position.array.slice();
+  const fallMaterial = new THREE.MeshStandardMaterial({color:0x9be5e7,transparent:true,opacity:.72,roughness:.18,side:THREE.DoubleSide});
+  const fall = new THREE.Mesh(fallGeometry,fallMaterial);
   fall.position.set(650, heightAt(650,300)-20, 90);
   fall.rotation.y=Math.PI;
   scene.add(fall);
+  waterfallAnimations.push({geometry:fallGeometry,base:fallBase,material:fallMaterial});
+
   for(let i=0;i<14;i++) {
     const mist = new THREE.Mesh(new THREE.SphereGeometry(3+rand()*5,8,6),new THREE.MeshBasicMaterial({color:0xc5eeee,transparent:true,opacity:.24}));
-    mist.position.set(650+(rand()-.5)*65,heightAt(650,300)-48+rand()*15,75+rand()*35);
+    const baseX=650+(rand()-.5)*65;
+    const baseY=heightAt(650,300)-48+rand()*15;
+    const baseZ=75+rand()*35;
+    mist.position.set(baseX,baseY,baseZ);
     scene.add(mist);
+    mistAnimations.push({mesh:mist,x:baseX,y:baseY,z:baseZ,phase:rand()*Math.PI*2,speed:.45+rand()*.45});
   }
 }
 addWater();
+
+function animateWater(time) {
+  for(const item of waterAnimations) {
+    const p=item.geometry.attributes.position;
+    for(let i=0;i<p.count;i++) {
+      const x=item.base[i*3], y=item.base[i*3+1];
+      p.setZ(i,Math.sin(x*.045+time*1.25)*.42+Math.cos(y*.038-time*.9)*.28);
+    }
+    p.needsUpdate=true;
+    item.geometry.computeVertexNormals();
+  }
+  for(const item of waterfallAnimations) {
+    const p=item.geometry.attributes.position;
+    for(let i=0;i<p.count;i++) {
+      const x=item.base[i*3], y=item.base[i*3+1];
+      p.setZ(i,item.base[i*3+2]+Math.sin(x*.16+time*3.2+y*.07)*.65);
+    }
+    p.needsUpdate=true;
+    item.geometry.computeVertexNormals();
+    item.material.opacity=.66+Math.sin(time*2.1)*.045;
+  }
+  for(const item of mistAnimations) {
+    const rise=(time*item.speed+item.phase)%(15);
+    item.mesh.position.set(item.x+Math.sin(time+item.phase)*2,item.y+rise,item.z+Math.cos(time*.8+item.phase)*2);
+    item.mesh.material.opacity=.08+Math.sin((rise/15)*Math.PI)*.2;
+  }
+}
 
 function addRuins() {
   const stone = new THREE.MeshStandardMaterial({color:0x9a9b85,roughness:1});
@@ -345,6 +387,7 @@ const clock=new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.04);
+  animateWater(clock.elapsedTime);
   const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
   const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
   move.set(side,0,-forward);
