@@ -322,6 +322,57 @@ addVillage();
 addCaveEntrance();
 addCanyonFloor();
 
+function addCanyonCliffs() {
+  // Build a broken, layered rock escarpment around the broad canyon basin.
+  const centerX=650, centerZ=-500, radiusX=330, radiusZ=265;
+  const segments=160;
+  const positions=[], colors=[], indices=[];
+  const stoneColor=new THREE.Color();
+  for(let i=0;i<=segments;i++) {
+    const a=i/segments*Math.PI*2;
+    const wobble=1+0.018*Math.sin(a*9)+0.012*Math.cos(a*17);
+    const topR=0.99*wobble;
+    const lowR=0.61*(1+0.025*Math.sin(a*7+0.4));
+    const tx=centerX+Math.cos(a)*radiusX*topR;
+    const tz=centerZ+Math.sin(a)*radiusZ*topR;
+    const bx=centerX+Math.cos(a)*radiusX*lowR;
+    const bz=centerZ+Math.sin(a)*radiusZ*lowR;
+    const topY=heightAt(tx,tz)+3;
+    const lowY=heightAt(bx,bz)+5;
+    const strata=[0,0.28,0.63,1];
+    for(let j=0;j<strata.length;j++) {
+      const t=strata[j];
+      const bulge=Math.sin(a*13+j*2.1)*2.2;
+      positions.push(
+        THREE.MathUtils.lerp(tx,bx,t)+Math.cos(a)*bulge,
+        THREE.MathUtils.lerp(topY,lowY,t)+(j===1?3:0),
+        THREE.MathUtils.lerp(tz,bz,t)+Math.sin(a)*bulge
+      );
+      stoneColor.set(j===0?0x777365:j===1?0x625f53:j===2?0x514f47:0x45483f);
+      stoneColor.offsetHSL(0,0,Math.sin(a*11+j)*0.035);
+      colors.push(stoneColor.r,stoneColor.g,stoneColor.b);
+      if(i<segments && j<strata.length-1) {
+        const p=i*strata.length+j, q=p+strata.length;
+        indices.push(p,q,p+1,p+1,q,q+1);
+      }
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const wall=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));
+  wall.castShadow=true; wall.receiveShadow=true; scene.add(wall);
+
+  // Two broad switchback routes make the canyon floor reachable without turning
+  // the entire escarpment into a walkable slope.
+  addPath([[900,-300],[845,-330],[790,-355],[745,-390],[700,-425],[665,-465],[650,-500]],4.2);
+  addPath([[430,-390],[470,-420],[520,-450],[565,-485],[610,-520],[650,-555]],3.6);
+}
+addCanyonCliffs();
+
+
 // Main routes are subtle guide paths, not barriers; free exploration remains possible.
 addPath([[0,-750],[0,-520],[20,-300],[0,-80],[0,160],[0,430],[0,800]],3.2);
 addPath([[0,120],[-240,180],[-460,250],[-650,280]],2.4);
