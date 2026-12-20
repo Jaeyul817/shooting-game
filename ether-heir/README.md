@@ -58,7 +58,7 @@ python3 -m http.server 8000
 - 3인칭 카메라, WASD 이동, 점프, 달리기, 급경사 상향 이동 제한
 - 숲 나무의 InstancedMesh 렌더링으로 드로우콜 절감
 
-현재는 지형과 이동 감각을 확인하는 초기 블록아웃입니다. 실제 벽타기, 몬스터, 보스, 퀘스트, 정식 건축물, 동굴 내부 탐험과 성능 검증은 아직 구현되지 않았습니다.
+현재는 지형과 이동 감각을 확인하는 초기 블록아웃입니다. 벽타기는 초기 프로토타입이며, 다갈래 동굴은 입구·지하 통로·중앙 분기점의 1차 블록아웃까지 구현했습니다. 몬스터, 보스, 퀘스트, 정식 건축물, 브라우저 플레이 검증과 성능 검증은 아직 남아 있습니다.
 
 
 ## Climbing prototype controls
@@ -69,4 +69,12 @@ python3 -m http.server 8000
 - Press `Space` to jump away from the wall.
 - Stamina is consumed while climbing and regenerates while standing on the ground. Nine glowing climbing sigils are placed along the canyon routes; each one grants one guaranteed mastery upgrade at the guild instructor.
 
-This is an early traversal prototype. Edge transitions, corner traversal, climbing animations, and mastery-material upgrades still require implementation and browser testing.
+This is an early traversal prototype. Edge transitions, corner traversal, climbing animations, and browser testing still remain. The cave entrance now descends into a first-pass underground layout with a central junction and three connected branches; its geometry and traversal still need browser testing.
+
+
+## Cave blockout
+
+- The cave entrance is connected to the terrain height function, creating a gradual descent rather than a decorative doorway.
+- A central crystal junction connects the main passage with west and east branches.
+- Arched tunnel ceilings, sparse timber braces, glowing crystals, and a small underground spring mark the first underground layout.
+- This is a geometry and terrain blockout, not a fully tested cave dungeon. Check the browser build for actual passage clearance, camera behavior, and ground continuity.
