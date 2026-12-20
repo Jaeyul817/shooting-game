@@ -36,6 +36,37 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 const gauss = (x, z, cx, cz, sx, sz) => Math.exp(-(((x-cx)/sx)**2 + ((z-cz)/sz)**2));
+
+// Cave routes are world-space paths. Their floors are carved into the terrain height
+// function so the player can enter them using the same grounded movement system.
+const CAVE_ROUTES = [
+  { name:"main", points:[[-550,-400],[-535,-430],[-510,-465],[-480,-500],[-445,-530],[-405,-560]] },
+  { name:"west-branch", points:[[-480,-500],[-465,-545],[-475,-590],[-515,-635]] },
+  { name:"east-branch", points:[[-445,-530],[-390,-535],[-345,-565],[-315,-615],[-300,-665]] }
+];
+function caveCarveInfluence(x,z) {
+  let influence=0;
+  for(const route of CAVE_ROUTES) {
+    let travelled=0;
+    for(let i=0;i<route.points.length-1;i++) {
+      const [ax,az]=route.points[i], [bx,bz]=route.points[i+1];
+      const vx=bx-ax, vz=bz-az;
+      const length=Math.hypot(vx,vz);
+      const t=clamp(((x-ax)*vx+(z-az)*vz)/(length*length),0,1);
+      const dx=x-(ax+vx*t), dz=z-(az+vz*t);
+      const distance=Math.hypot(dx,dz);
+      const progress=travelled+length*t;
+      const mouthFade=smooth(0,72,progress);
+      const corridorFade=1-smooth(18,39,distance);
+      influence=Math.max(influence,mouthFade*corridorFade);
+      travelled+=length;
+    }
+  }
+  // A wider chamber joins the three passages at their central junction.
+  const chamberDistance=Math.hypot((x+455)*0.92,(z+520)*1.08);
+  const chamber=smooth(88,54,chamberDistance);
+  return Math.max(influence,chamber*0.92);
+}
 function heightAt(x, z) {
   let h = 62;
   h += 42 * gauss(x,z,0,780,430,300);       // ancient northern rise
@@ -60,6 +91,10 @@ function heightAt(x, z) {
   h += 15 * Math.sin(x * 0.018) * Math.sin(z * 0.015) * smooth(0.75, 1.3, r);
   // town plateau
   h += 5 * gauss(x,z,0,-750,260,220);
+  // Carve a sloped entrance, a central chamber and three connected underground routes.
+  const caveInfluence=caveCarveInfluence(x,z);
+  const caveFloor=39+1.4*Math.sin(x*.025)*Math.cos(z*.021);
+  h=THREE.MathUtils.lerp(h,caveFloor,caveInfluence);
   return h;
 }
 
@@ -303,6 +338,87 @@ function addCaveEntrance() {
   arch.position.set(x,y+5,z); arch.rotation.z=Math.PI; arch.scale.set(1.5,1,1); arch.castShadow=true; scene.add(arch);
   const dark=new THREE.Mesh(new THREE.CircleGeometry(16,24),new THREE.MeshBasicMaterial({color:0x101718}));
   dark.position.set(x,y+3,z+1); dark.scale.set(1.5,1,1); scene.add(dark);
+  const marker=new THREE.Mesh(new THREE.TorusGeometry(25,1.1,8,48),new THREE.MeshBasicMaterial({color:0x79c9c0,transparent:true,opacity:.78}));
+  marker.rotation.x=Math.PI/2; marker.position.set(x,y+1,z); scene.add(marker);
+}
+function addCaveNetwork() {
+  const rock=new THREE.MeshStandardMaterial({color:0x4b514b,roughness:1,side:THREE.DoubleSide});
+  const darkRock=new THREE.MeshStandardMaterial({color:0x303b39,roughness:1,side:THREE.DoubleSide});
+  const crystalMat=new THREE.MeshStandardMaterial({color:0x75d6d0,emissive:0x164d50,emissiveIntensity:1.15,roughness:.28,metalness:.18});
+  const supportMat=new THREE.MeshStandardMaterial({color:0x67513b,roughness:1});
+  const caveLights=[];
+  for(const route of CAVE_ROUTES) {
+    const curve=new THREE.CatmullRomCurve3(route.points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+.2,z)));
+    const samples=Math.max(32,route.points.length*18);
+    const positions=[],indices=[];
+    const radial=14,segments=16;
+    for(let i=0;i<=samples;i++) {
+      const t=i/samples;
+      const point=curve.getPoint(t);
+      const tangent=curve.getTangent(t).setY(0).normalize();
+      const side=new THREE.Vector3(tangent.z,0,-tangent.x).normalize();
+      const floor=heightAt(point.x,point.z);
+      for(let j=0;j<=segments;j++) {
+        const angle=Math.PI*j/segments;
+        const radius=18+Math.sin(t*Math.PI*3)*1.4;
+        const lateral=Math.cos(angle)*radius;
+        const vertical=Math.sin(angle)*16.5;
+        const p=point.clone().addScaledVector(side,lateral);
+        positions.push(p.x,floor+vertical+1.2,p.z);
+        if(i<samples && j<segments) {
+          const a=i*(segments+1)+j,b=a+segments+1;
+          indices.push(a,b,a+1,a+1,b,b+1);
+        }
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    const roof=new THREE.Mesh(geo,route.name==="main"?rock:darkRock);
+    roof.castShadow=true;roof.receiveShadow=true;scene.add(roof);
+
+    // Timber braces are sparse landmarks, not a continuous tunnel cage.
+    const braceCount=Math.max(2,Math.floor(curve.getLength()/58));
+    for(let i=1;i<braceCount;i++) {
+      const p=curve.getPoint(i/braceCount);
+      const y=heightAt(p.x,p.z);
+      const tangent=curve.getTangent(i/braceCount).setY(0).normalize();
+      const brace=new THREE.Mesh(new THREE.TorusGeometry(16.8,.8,6,24),supportMat);
+      brace.position.set(p.x,y+1.4,p.z);
+      brace.rotation.y=Math.atan2(tangent.x,tangent.z);
+      brace.scale.set(1,1.02,1);
+      scene.add(brace);
+    }
+  }
+
+  // The junction is deliberately wider than the passages so the route split reads clearly.
+  const chamberFloor=new THREE.Mesh(new THREE.CircleGeometry(52,48),new THREE.MeshStandardMaterial({color:0x555b50,roughness:1}));
+  chamberFloor.rotation.x=-Math.PI/2;
+  chamberFloor.position.set(-455,heightAt(-455,-520)+.25,-520);
+  scene.add(chamberFloor);
+
+  const crystalSpots=[[-500,-485],[-465,-535],[-420,-510],[-385,-565],[-485,-600],[-320,-625]];
+  crystalSpots.forEach(([x,z],i)=>{
+    const height=8+(i%3)*3;
+    const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(3.2+(i%2),1),crystalMat);
+    crystal.position.set(x,heightAt(x,z)+height,z);
+    crystal.scale.set(.8,1.8,.8);
+    crystal.rotation.set(.15*i,.4*i,.08*i);
+    crystal.castShadow=true;scene.add(crystal);
+    const light=new THREE.PointLight(0x68d9d2,1.15,52,2);
+    light.position.copy(crystal.position);scene.add(light);caveLights.push(light);
+  });
+
+  // A small underground pool marks the end of the eastern branch.
+  const pool=new THREE.Mesh(new THREE.CircleGeometry(17,36),new THREE.MeshStandardMaterial({color:0x347f88,roughness:.2,metalness:.12,transparent:true,opacity:.88}));
+  pool.rotation.x=-Math.PI/2;
+  pool.position.set(-300,heightAt(-300,-665)+.6,-665);
+  scene.add(pool);
+  const poolRing=new THREE.Mesh(new THREE.TorusGeometry(17,.65,7,40),new THREE.MeshStandardMaterial({color:0x8bd8d1,roughness:.3}));
+  poolRing.rotation.x=Math.PI/2;poolRing.position.copy(pool.position);poolRing.position.y+=.2;scene.add(poolRing);
+
+  addLabel("수정 분기점",-455,-520,"#b5fff1");
+  addLabel("지하 샘",-300,-665,"#b5fff1");
 }
 
 function addCanyonFloor() {
@@ -342,6 +458,7 @@ scene.add(instructor);
 addLabel("길드 교관",30,-665,"#c7f2d7");
 
 addCaveEntrance();
+addCaveNetwork();
 addCanyonFloor();
 
 let climbableCliff=null;
