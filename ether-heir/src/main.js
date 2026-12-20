@@ -173,6 +173,7 @@ function addLabel(text, x, z, color = "#f4f3dc") {
   sprite.position.set(x, heightAt(x,z)+48, z);
   sprite.scale.set(100,25,1);
   scene.add(sprite);
+  return sprite;
 }
 
 function addPath(points, radius=3) {
@@ -353,9 +354,10 @@ function addCaveEntrance() {
   const x=-550,z=-400,y=heightAt(x,z);
   const rockMat=new THREE.MeshStandardMaterial({color:0x555c50,roughness:1});
   const arch=new THREE.Mesh(new THREE.TorusGeometry(18,5,8,18,Math.PI),rockMat);
-  arch.position.set(x,y+5,z); arch.rotation.z=Math.PI; arch.scale.set(1.5,1,1); arch.castShadow=true; scene.add(arch);
+  const entranceFacing=Math.atan2(15,30);
+  arch.position.set(x,y+5,z); arch.rotation.set(0,entranceFacing,Math.PI); arch.scale.set(1.5,1,1); arch.castShadow=true; scene.add(arch);
   const dark=new THREE.Mesh(new THREE.CircleGeometry(16,24),new THREE.MeshBasicMaterial({color:0x101718}));
-  dark.position.set(x,y+3,z+1); dark.scale.set(1.5,1,1); scene.add(dark);
+  dark.position.set(x,y+3,z); dark.rotation.y=entranceFacing; dark.scale.set(1.5,1,1); scene.add(dark);
   const marker=new THREE.Mesh(new THREE.TorusGeometry(25,1.1,8,48),new THREE.MeshBasicMaterial({color:0x79c9c0,transparent:true,opacity:.78}));
   marker.rotation.x=Math.PI/2; marker.position.set(x,y+1,z); scene.add(marker);
 }
@@ -424,10 +426,10 @@ function addCaveNetwork() {
 
   const crystalSpots=[[-500,-485],[-465,-535],[-420,-510],[-385,-565],[-485,-600],[-320,-625]];
   crystalSpots.forEach(([x,z],i)=>{
-    const height=8+(i%3)*3;
+    const height=3+(i%3)*2;
     const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(3.2+(i%2),1),crystalMat);
     crystal.position.set(x,heightAt(x,z)+height,z);
-    crystal.scale.set(.8,1.8,.8);
+    crystal.scale.set(.8,1.2,.8);
     crystal.rotation.set(.15*i,.4*i,.08*i);
     crystal.castShadow=true;scene.add(crystal);
     const light=new THREE.PointLight(0x68d9d2,1.15,52,2);
@@ -442,8 +444,10 @@ function addCaveNetwork() {
   const poolRing=new THREE.Mesh(new THREE.TorusGeometry(17,.65,7,40),new THREE.MeshStandardMaterial({color:0x8bd8d1,roughness:.3}));
   poolRing.rotation.x=Math.PI/2;poolRing.position.copy(pool.position);poolRing.position.y+=.2;scene.add(poolRing);
 
-  addLabel("수정 분기점",-455,-520,"#b5fff1");
-  addLabel("지하 샘",-300,-665,"#b5fff1");
+  const junctionLabel=addLabel("수정 분기점",-455,-520,"#b5fff1");
+  junctionLabel.position.y=heightAt(-455,-520)+12;
+  const springLabel=addLabel("지하 샘",-300,-665,"#b5fff1");
+  springLabel.position.y=heightAt(-300,-665)+12;
 }
 
 function addCanyonFloor() {
