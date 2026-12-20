@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  CAVE_ROUTES,
+  caveCarveInfluence,
+  caveFloorAt,
+  caveProgressAt,
+  blendCaveFloor
+} from "../src/cave-geometry.js";
+
+test("the three cave routes share a continuous underground floor level",()=>{
+  assert.equal(CAVE_ROUTES.length,3);
+  const samples=[[-455,-520],[-480,-500],[-445,-530],[-465,-545],[-390,-535]];
+  const heights=samples.map(([x,z])=>caveFloorAt(x,z));
+  for(const h of heights) assert.ok(Number.isFinite(h));
+  assert.ok(Math.max(...heights)-Math.min(...heights)<2.5,
+    "junction and branch entrances should not contain a sudden floor step");
+});
+
+test("the entrance descent is gradual and reaches the deep floor before branches",()=>{
+  const entrance=caveFloorAt(-550,-400);
+  const middle=caveFloorAt(-510,-465);
+  const deep=caveFloorAt(-405,-560);
+  assert.ok(entrance>middle && middle>deep);
+  assert.ok(deep>=37.5 && deep<=40.5);
+});
+
+test("cave carving fades outside the tunnel and remains bounded",()=>{
+  for(const [x,z] of [[-550,-400],[-455,-520],[-300,-665],[-1000,-1000]]){
+    const influence=caveCarveInfluence(x,z);
+    assert.ok(influence>=0 && influence<=1);
+  }
+  assert.equal(caveCarveInfluence(-1000,-1000),0);
+});
+
+test("terrain blending stays between the original terrain and cave floor",()=>{
+  const base=92,x=-500,z=-485;
+  const result=blendCaveFloor(base,x,z);
+  const floor=caveFloorAt(x,z);
+  assert.ok(result<=base && result>=floor);
+});
+
+test("cave progress and floor values remain finite along every route",()=>{
+  for(const route of CAVE_ROUTES){
+    for(const [x,z] of route.points){
+      assert.ok(Number.isFinite(caveProgressAt(x,z)));
+      assert.ok(Number.isFinite(caveFloorAt(x,z)));
+    }
+  }
+});
