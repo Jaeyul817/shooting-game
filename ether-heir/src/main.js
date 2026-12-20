@@ -42,12 +42,11 @@ const gauss = (x, z, cx, cz, sx, sz) => Math.exp(-(((x-cx)/sx)**2 + ((z-cz)/sz)*
 const CAVE_ROUTES = [
   { name:"main", startProgress:0, points:[[-550,-400],[-535,-430],[-510,-465],[-480,-500],[-445,-530],[-405,-560]] },
   { name:"west-branch", startProgress:123, points:[[-480,-500],[-465,-545],[-475,-590],[-515,-635]] },
-  { name:"east-branch", startProgress:123, points:[[-445,-530],[-390,-535],[-345,-565],[-315,-615],[-300,-665]] }
+  { name:"east-branch", startProgress:169, points:[[-445,-530],[-390,-535],[-345,-565],[-315,-615],[-300,-665]] }
 ];
 function caveCarveInfluence(x,z) {
   let influence=0;
   for(const route of CAVE_ROUTES) {
-    let travelled=0;
     for(let i=0;i<route.points.length-1;i++) {
       const [ax,az]=route.points[i], [bx,bz]=route.points[i+1];
       const vx=bx-ax, vz=bz-az;
@@ -57,7 +56,6 @@ function caveCarveInfluence(x,z) {
       const distance=Math.hypot(dx,dz);
       const corridorFade=1-smooth(18,39,distance);
       influence=Math.max(influence,corridorFade);
-      travelled+=length;
     }
   }
   // A wider chamber joins the three passages at their central junction.
