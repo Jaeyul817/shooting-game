@@ -76,7 +76,8 @@ This is an early traversal prototype. Edge transitions, corner traversal, climbi
 
 - The cave entrance is connected to the terrain height function, creating a gradual descent rather than a decorative doorway.
 - A central crystal junction connects the main passage with west and east branches.
+- The west branch now has an abandoned mine rail track and ore cart; the main passage ends at a deep cavern with an ancient sealed gate; the east branch retains its underground spring.
 - Arched tunnel ceilings, sparse timber braces, glowing crystals, and a small underground spring mark the first underground layout.
-- Cave geometry calculations are extracted into `src/cave-geometry.js` and covered by five Node.js regression tests.
+- Cave geometry calculations are extracted into `src/cave-geometry.js` and covered by six Node.js regression tests.
 - The follow camera now ray-checks terrain and cave ceilings; player head height is limited by an upward ceiling ray while jumping.
 - These checks are source-level and numerical only. Actual browser traversal, visual clearance, and camera feel still need hands-on validation.
