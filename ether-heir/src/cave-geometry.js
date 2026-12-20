@@ -24,7 +24,8 @@ export function caveCarveInfluence(x,z){
     }
   }
   const chamberDistance=Math.hypot((x+455)*.92,(z+520)*1.08);
-  return Math.max(influence,smooth(88,54,chamberDistance)*.92);
+  const deepChamberDistance=Math.hypot((x+405)*.92,(z+560)*1.08);
+  return Math.max(influence,smooth(88,54,chamberDistance)*.92,smooth(78,48,deepChamberDistance)*.95);
 }
 export function caveProgressAt(x,z){
   let nearestDistance=Infinity,nearestProgress=0;
