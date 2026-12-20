@@ -40,9 +40,9 @@ const gauss = (x, z, cx, cz, sx, sz) => Math.exp(-(((x-cx)/sx)**2 + ((z-cz)/sz)*
 // Cave routes are world-space paths. Their floors are carved into the terrain height
 // function so the player can enter them using the same grounded movement system.
 const CAVE_ROUTES = [
-  { name:"main", points:[[-550,-400],[-535,-430],[-510,-465],[-480,-500],[-445,-530],[-405,-560]] },
-  { name:"west-branch", points:[[-480,-500],[-465,-545],[-475,-590],[-515,-635]] },
-  { name:"east-branch", points:[[-445,-530],[-390,-535],[-345,-565],[-315,-615],[-300,-665]] }
+  { name:"main", startProgress:0, points:[[-550,-400],[-535,-430],[-510,-465],[-480,-500],[-445,-530],[-405,-560]] },
+  { name:"west-branch", startProgress:150, points:[[-480,-500],[-465,-545],[-475,-590],[-515,-635]] },
+  { name:"east-branch", startProgress:150, points:[[-445,-530],[-390,-535],[-345,-565],[-315,-615],[-300,-665]] }
 ];
 function caveCarveInfluence(x,z) {
   let influence=0;
@@ -55,7 +55,7 @@ function caveCarveInfluence(x,z) {
       const t=clamp(((x-ax)*vx+(z-az)*vz)/(length*length),0,1);
       const dx=x-(ax+vx*t), dz=z-(az+vz*t);
       const distance=Math.hypot(dx,dz);
-      const progress=travelled+length*t;
+      const progress=route.startProgress+travelled+length*t;
       const mouthFade=smooth(0,150,progress);
       const corridorFade=1-smooth(18,39,distance);
       influence=Math.max(influence,mouthFade*corridorFade);
@@ -66,6 +66,25 @@ function caveCarveInfluence(x,z) {
   const chamberDistance=Math.hypot((x+455)*0.92,(z+520)*1.08);
   const chamber=smooth(88,54,chamberDistance);
   return Math.max(influence,chamber*0.92);
+}
+function caveProgressAt(x,z) {
+  let nearestDistance=Infinity,nearestProgress=0;
+  for(const route of CAVE_ROUTES) {
+    let travelled=0;
+    for(let i=0;i<route.points.length-1;i++) {
+      const [ax,az]=route.points[i], [bx,bz]=route.points[i+1];
+      const vx=bx-ax,vz=bz-az,length=Math.hypot(vx,vz);
+      const t=clamp(((x-ax)*vx+(z-az)*vz)/(length*length),0,1);
+      const distance=Math.hypot(x-(ax+vx*t),z-(az+vz*t));
+      if(distance<nearestDistance) {
+        nearestDistance=distance;
+        nearestProgress=route.startProgress+travelled+length*t;
+      }
+      travelled+=length;
+    }
+  }
+  const chamberDistance=Math.hypot((x+455)*.92,(z+520)*1.08);
+  return chamberDistance<54?150:nearestProgress;
 }
 function heightAt(x, z) {
   let h = 62;
@@ -93,7 +112,9 @@ function heightAt(x, z) {
   h += 5 * gauss(x,z,0,-750,260,220);
   // Carve a sloped entrance, a central chamber and three connected underground routes.
   const caveInfluence=caveCarveInfluence(x,z);
-  const caveFloor=39+1.4*Math.sin(x*.025)*Math.cos(z*.021);
+  const caveProgress=caveProgressAt(x,z);
+  const descent=smooth(0,150,caveProgress);
+  const caveFloor=THREE.MathUtils.lerp(76.5,39,descent)+1.0*Math.sin(x*.025)*Math.cos(z*.021);
   h=THREE.MathUtils.lerp(h,caveFloor,caveInfluence);
   return h;
 }
