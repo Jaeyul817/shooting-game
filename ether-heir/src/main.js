@@ -393,7 +393,25 @@ function addCanyonCliffs() {
   addPath([[900,-300],[845,-330],[790,-355],[745,-390],[700,-425],[665,-465],[650,-500]],4.2);
   addPath([[430,-390],[470,-420],[520,-450],[565,-485],[610,-520],[650,-555]],3.6);
 }
+
 addCanyonCliffs();
+
+const climbSigils=[];
+function addClimbingSigils(){
+  const locations=[[880,-310],[825,-340],[770,-370],[720,-405],[680,-440],[640,-480],[460,-400],[520,-440],[590,-500]];
+  for(const [x,z] of locations){
+    const group=new THREE.Group();
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(3.2,.35,7,24),new THREE.MeshBasicMaterial({color:0x9cebd5}));
+    ring.rotation.x=Math.PI/2; group.add(ring);
+    const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(2.2,0),new THREE.MeshStandardMaterial({color:0x83e5d0,emissive:0x1d6658,emissiveIntensity:1.3,roughness:.25,metalness:.25}));
+    crystal.position.y=2.4; group.add(crystal);
+    group.position.set(x,heightAt(x,z)+1.5,z);
+    group.userData={collected:false,phase:climbSigils.length*.83};
+    scene.add(group);climbSigils.push(group);
+  }
+}
+addClimbingSigils();
+
 
 // Main routes are subtle guide paths, not barriers; free exploration remains possible.
 addPath([[0,-750],[0,-520],[20,-300],[0,-80],[0,160],[0,430],[0,800]],3.2);
@@ -420,7 +438,7 @@ cloak.position.set(0,5.7,-1.5); player.add(cloak);
 player.position.set(0,heightAt(0,0),0);
 scene.add(player);
 
-const climbState={learned:false,mastery:1,stamina:100,maxStamina:100,active:false,normal:new THREE.Vector3(0,0,1),message:"길드 교관에게서 벽타기를 배울 수 있습니다."};
+const climbState={learned:false,mastery:1,tokens:0,stamina:100,maxStamina:100,active:false,normal:new THREE.Vector3(0,0,1),message:"길드 교관에게서 벽타기를 배울 수 있습니다."};
 const climbRaycaster=new THREE.Raycaster();
 const climbUp=new THREE.Vector3(0,1,0);
 const climbPanel=document.createElement("div");
@@ -468,8 +486,12 @@ document.addEventListener("keyup",e=>keys[e.code]=false);
 function learnClimbingAtGuild() {
   const distance=Math.hypot(player.position.x-guildTrainerPosition.x,player.position.z-guildTrainerPosition.z);
   if(distance>48){climbState.message="벽타기 교관은 모험가 길드 앞에 있습니다.";return;}
-  if(!climbState.learned){climbState.learned=true;climbState.mastery=1;climbState.stamina=100;climbState.message="벽타기 습득! E로 등반 가능한 암벽에 붙으세요.";}
-  else climbState.message="벽타기 숙련도 "+climbState.mastery+"단계입니다. 숙련 재료 시스템은 다음 단계에서 연결합니다.";
+  if(!climbState.learned){climbState.learned=true;climbState.mastery=1;climbState.stamina=100;climbState.message="벽타기 습득! 협곡의 빛나는 등반 인장을 찾아 G로 숙련도를 올리세요.";}
+  else if(climbState.mastery<10 && climbState.tokens>0){
+    climbState.tokens--;climbState.mastery++;climbState.stamina=100;
+    climbState.message="벽타기 숙련도 상승! 현재 "+climbState.mastery+"단계입니다.";
+  } else if(climbState.mastery>=10) climbState.message="벽타기 숙련도가 최대 단계입니다.";
+  else climbState.message="등반 인장이 부족합니다. 협곡 길 주변의 청록색 빛을 찾아보세요.";
 }
 function tryStartClimb() {
   if(!climbState.learned){climbState.message="먼저 길드 교관에게 벽타기를 배워야 합니다.";return;}
@@ -516,6 +538,19 @@ function updateClimbing(dt,forward,side) {
   return true;
 }
 
+
+function updateClimbingSigils(time){
+  for(const sigil of climbSigils){
+    if(sigil.userData.collected) continue;
+    sigil.rotation.y=time*.9+sigil.userData.phase;
+    sigil.position.y=heightAt(sigil.position.x,sigil.position.z)+1.5+Math.sin(time*1.8+sigil.userData.phase)*.8;
+    if(player.position.distanceTo(sigil.position)<9){
+      sigil.userData.collected=true;sigil.visible=false;climbState.tokens++;
+      climbState.message="등반 인장 획득! 현재 "+climbState.tokens+"개 보유.";
+    }
+  }
+}
+
 function regionName(x,z) {
   if(Math.hypot(x/180,(z+750)/160)<1.5)return "모험가 마을";
   if(Math.hypot((x-650)/250,(z-300)/200)<1.25)return "정령 호수";
@@ -531,6 +566,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.04);
   animateWater(clock.elapsedTime);
+  updateClimbingSigils(clock.elapsedTime);
   const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
   const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
   const climbingHandled=updateClimbing(dt,forward,side);
@@ -569,7 +605,7 @@ function animate() {
   climbFill.style.width=(climbState.stamina/climbState.maxStamina*100)+"%";
   climbRank.textContent=climbState.learned?"숙련 "+climbState.mastery+"/10":"미습득";
   const nearGuild=Math.hypot(player.position.x-guildTrainerPosition.x,player.position.z-guildTrainerPosition.z)<48;
-  climbCaption.textContent=climbState.active?climbState.message:(nearGuild?"G: "+(climbState.learned?"교관과 대화":"벽타기 배우기")+" · "+climbState.message:(climbState.learned?"E: 암벽 등반 시작 · "+climbState.message:climbState.message));
+  climbCaption.textContent=climbState.active?climbState.message:(nearGuild?"G: "+(climbState.learned?"인장 1개로 숙련도 강화":"벽타기 배우기")+" · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:(climbState.learned?"E: 암벽 등반 시작 · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:climbState.message));
   renderer.render(scene,camera);
 }
 animate();
