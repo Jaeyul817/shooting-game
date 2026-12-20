@@ -48,3 +48,12 @@ test("cave progress and floor values remain finite along every route",()=>{
     }
   }
 });
+
+test("deep chamber and abandoned mine endpoints are carved into the underground floor",()=>{
+  const deepInfluence=caveCarveInfluence(-405,-560);
+  const mineInfluence=caveCarveInfluence(-515,-635);
+  assert.ok(deepInfluence>=0.94);
+  assert.ok(mineInfluence>0.9);
+  assert.ok(caveFloorAt(-405,-560)<40.5);
+  assert.ok(caveFloorAt(-515,-635)<40.5);
+});
