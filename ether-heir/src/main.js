@@ -56,7 +56,7 @@ function caveCarveInfluence(x,z) {
       const dx=x-(ax+vx*t), dz=z-(az+vz*t);
       const distance=Math.hypot(dx,dz);
       const progress=route.startProgress+travelled+length*t;
-      const mouthFade=smooth(0,130,progress);
+      const mouthFade=smooth(0,160,progress);
       const corridorFade=1-smooth(18,39,distance);
       influence=Math.max(influence,mouthFade*corridorFade);
       travelled+=length;
@@ -84,7 +84,8 @@ function caveProgressAt(x,z) {
     }
   }
   const chamberDistance=Math.hypot((x+455)*.92,(z+520)*1.08);
-  return chamberDistance<54?123:nearestProgress;
+  const chamberProgress=123-28*smooth(0,54,chamberDistance);
+  return chamberDistance<54?Math.max(nearestProgress,chamberProgress):nearestProgress;
 }
 function heightAt(x, z) {
   let h = 62;
@@ -113,7 +114,7 @@ function heightAt(x, z) {
   // Carve a sloped entrance, a central chamber and three connected underground routes.
   const caveInfluence=caveCarveInfluence(x,z);
   const caveProgress=caveProgressAt(x,z);
-  const descent=smooth(0,130,caveProgress);
+  const descent=smooth(0,160,caveProgress);
   const caveFloor=THREE.MathUtils.lerp(76.5,39,descent)+1.0*Math.sin(x*.025)*Math.cos(z*.021);
   h=THREE.MathUtils.lerp(h,caveFloor,caveInfluence);
   return h;
