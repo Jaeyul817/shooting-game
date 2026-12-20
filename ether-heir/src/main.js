@@ -398,10 +398,81 @@ function addCaveNetwork() {
   const poolRing=new THREE.Mesh(new THREE.TorusGeometry(17,.65,7,40),new THREE.MeshStandardMaterial({color:0x8bd8d1,roughness:.3}));
   poolRing.rotation.x=Math.PI/2;poolRing.position.copy(pool.position);poolRing.position.y+=.2;scene.add(poolRing);
 
+  // West branch: abandoned mine rails, sleepers, a parked ore cart and a timber portal.
+  const mineRoute=CAVE_ROUTES.find(route=>route.name==="west-branch");
+  const mineCurve=new THREE.CatmullRomCurve3(mineRoute.points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+.6,z)));
+  const railMat=new THREE.MeshStandardMaterial({color:0x514b40,metalness:.72,roughness:.38});
+  const timberMat=new THREE.MeshStandardMaterial({color:0x60452f,roughness:1});
+  for(const offset of [-1.5,1.5]){
+    const railPoints=[];
+    for(let i=0;i<=32;i++){
+      const t=i/32,p=mineCurve.getPoint(t),tan=mineCurve.getTangent(t).setY(0).normalize();
+      const side=new THREE.Vector3(tan.z,0,-tan.x);
+      railPoints.push(p.addScaledVector(side,offset));
+    }
+    const railCurve=new THREE.CatmullRomCurve3(railPoints);
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(railCurve,72,.32,6,false),railMat));
+  }
+  for(let i=1;i<15;i++){
+    const t=i/15,p=mineCurve.getPoint(t),tan=mineCurve.getTangent(t).setY(0).normalize();
+    const sleeper=new THREE.Mesh(new THREE.BoxGeometry(5.4,.8,2.2),timberMat);
+    sleeper.position.set(p.x,heightAt(p.x,p.z)+.7,p.z);
+    sleeper.rotation.y=Math.atan2(tan.x,tan.z);
+    scene.add(sleeper);
+  }
+  const cartPoint=mineCurve.getPoint(.78);
+  const cart=new THREE.Group();
+  const cartBody=new THREE.Mesh(new THREE.BoxGeometry(7,4.5,5.5),new THREE.MeshStandardMaterial({color:0x6b5842,roughness:.85}));
+  cartBody.position.y=4.1;cart.add(cartBody);
+  const cartLoad=new THREE.Mesh(new THREE.DodecahedronGeometry(2.5,0),new THREE.MeshStandardMaterial({color:0x647e79,metalness:.55,roughness:.32}));
+  cartLoad.position.set(0,7,0);cart.add(cartLoad);
+  for(const x of [-3.3,3.3])for(const z of [-2.1,2.1]){
+    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(1.25,1.25,.8,12),railMat);
+    wheel.rotation.z=Math.PI/2;wheel.position.set(x,1.4,z);cart.add(wheel);
+  }
+  cart.position.set(cartPoint.x,heightAt(cartPoint.x,cartPoint.z),cartPoint.z);
+  cart.rotation.y=Math.atan2(mineCurve.getTangent(.78).x,mineCurve.getTangent(.78).z);
+  scene.add(cart);
+  const mineEnd=mineRoute.points[mineRoute.points.length-1];
+  const mineY=heightAt(mineEnd[0],mineEnd[1]);
+  for(const x of [-7,7]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(1.6,13,1.6),timberMat);
+    post.position.set(mineEnd[0]+x,mineY+6.5,mineEnd[1]);scene.add(post);
+  }
+  const mineLintel=new THREE.Mesh(new THREE.BoxGeometry(16,1.8,2),timberMat);
+  mineLintel.position.set(mineEnd[0],mineY+13,mineEnd[1]);scene.add(mineLintel);
+
+  // Main passage: a wider deep cavern with an ancient sealed gate.
+  const deepX=-405,deepZ=-560,deepY=heightAt(deepX,deepZ);
+  const deepFloor=new THREE.Mesh(new THREE.CircleGeometry(44,48),new THREE.MeshStandardMaterial({color:0x4a514b,roughness:1}));
+  deepFloor.rotation.x=-Math.PI/2;deepFloor.position.set(deepX,deepY+.25,deepZ);scene.add(deepFloor);
+  const deepCeiling=new THREE.Mesh(
+    new THREE.SphereGeometry(44,40,20,0,Math.PI*2,0,Math.PI/2),
+    new THREE.MeshStandardMaterial({color:0x303b38,roughness:1,side:THREE.DoubleSide})
+  );
+  deepCeiling.position.set(deepX,deepY+1.2,deepZ);deepCeiling.scale.y=.55;
+  deepCeiling.receiveShadow=true;scene.add(deepCeiling);caveCollisionMeshes.push(deepCeiling);
+  const gateMat=new THREE.MeshStandardMaterial({color:0x343d3b,metalness:.48,roughness:.62});
+  const gate=new THREE.Mesh(new THREE.BoxGeometry(25,27,2),gateMat);
+  gate.position.set(deepX,deepY+14,-590);scene.add(gate);
+  const gateFrame=new THREE.Mesh(new THREE.TorusGeometry(15,1.8,8,36),new THREE.MeshStandardMaterial({color:0x88734c,metalness:.65,roughness:.4}));
+  gateFrame.position.set(deepX,deepY+14,-592);scene.add(gateFrame);
+  const gateRune=new THREE.PointLight(0xd5a85b,1.8,58,2);
+  gateRune.position.set(deepX,deepY+18,-582);scene.add(gateRune);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,x=deepX+Math.cos(a)*32,z=deepZ+Math.sin(a)*32;
+    const spike=new THREE.Mesh(new THREE.ConeGeometry(3.2+(i%3),8+(i%2)*4,6),rock);
+    spike.position.set(x,heightAt(x,z)+4,z);spike.rotation.z=Math.cos(a)*.18;spike.rotation.x=Math.sin(a)*.18;scene.add(spike);
+  }
+
   const junctionLabel=addLabel("수정 분기점",-455,-520,"#b5fff1");
   junctionLabel.position.y=heightAt(-455,-520)+12;
   const springLabel=addLabel("지하 샘",-300,-665,"#b5fff1");
   springLabel.position.y=heightAt(-300,-665)+12;
+  const mineLabel=addLabel("폐광",-515,-635,"#e7d3a8");
+  mineLabel.position.y=heightAt(-515,-635)+17;
+  const deepLabel=addLabel("심층 유적",-405,-560,"#f2d59a");
+  deepLabel.position.y=heightAt(-405,-560)+18;
 }
 
 function addCanyonFloor() {
