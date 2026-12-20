@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAVE_ROUTES, blendCaveFloor, smooth, clamp } from "./cave-geometry.js";
+import { CAVE_ROUTES, blendCaveFloor } from "./cave-geometry.js";
 
 const WORLD_SIZE = 2000;
 const HALF = WORLD_SIZE / 2;
