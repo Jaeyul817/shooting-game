@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CAVE_ROUTES, blendCaveFloor, caveCarveInfluence, caveFloorAt, caveProgressAt, smooth, clamp } from "./cave-geometry.js";
 
 const WORLD_SIZE = 2000;
 const HALF = WORLD_SIZE / 2;
@@ -37,52 +38,6 @@ const smooth = (a, b, x) => {
 };
 const gauss = (x, z, cx, cz, sx, sz) => Math.exp(-(((x-cx)/sx)**2 + ((z-cz)/sz)**2));
 
-// Cave routes are world-space paths. Their floors are carved into the terrain height
-// function so the player can enter them using the same grounded movement system.
-const CAVE_ROUTES = [
-  { name:"main", startProgress:0, points:[[-550,-400],[-535,-430],[-510,-465],[-480,-500],[-445,-530],[-405,-560]] },
-  { name:"west-branch", startProgress:123, points:[[-480,-500],[-465,-545],[-475,-590],[-515,-635]] },
-  { name:"east-branch", startProgress:169, points:[[-445,-530],[-390,-535],[-345,-565],[-315,-615],[-300,-665]] }
-];
-function caveCarveInfluence(x,z) {
-  let influence=0;
-  for(const route of CAVE_ROUTES) {
-    for(let i=0;i<route.points.length-1;i++) {
-      const [ax,az]=route.points[i], [bx,bz]=route.points[i+1];
-      const vx=bx-ax, vz=bz-az;
-      const length=Math.hypot(vx,vz);
-      const t=clamp(((x-ax)*vx+(z-az)*vz)/(length*length),0,1);
-      const dx=x-(ax+vx*t), dz=z-(az+vz*t);
-      const distance=Math.hypot(dx,dz);
-      const corridorFade=1-smooth(18,39,distance);
-      influence=Math.max(influence,corridorFade);
-    }
-  }
-  // A wider chamber joins the three passages at their central junction.
-  const chamberDistance=Math.hypot((x+455)*0.92,(z+520)*1.08);
-  const chamber=smooth(88,54,chamberDistance);
-  return Math.max(influence,chamber*0.92);
-}
-function caveProgressAt(x,z) {
-  let nearestDistance=Infinity,nearestProgress=0;
-  for(const route of CAVE_ROUTES) {
-    let travelled=0;
-    for(let i=0;i<route.points.length-1;i++) {
-      const [ax,az]=route.points[i], [bx,bz]=route.points[i+1];
-      const vx=bx-ax,vz=bz-az,length=Math.hypot(vx,vz);
-      const t=clamp(((x-ax)*vx+(z-az)*vz)/(length*length),0,1);
-      const distance=Math.hypot(x-(ax+vx*t),z-(az+vz*t));
-      if(distance<nearestDistance) {
-        nearestDistance=distance;
-        nearestProgress=route.startProgress+travelled+length*t;
-      }
-      travelled+=length;
-    }
-  }
-  const chamberDistance=Math.hypot((x+455)*.92,(z+520)*1.08);
-  const chamberProgress=123-28*smooth(0,54,chamberDistance);
-  return chamberDistance<54?Math.max(nearestProgress,chamberProgress):nearestProgress;
-}
 function heightAt(x, z) {
   let h = 62;
   h += 42 * gauss(x,z,0,780,430,300);       // ancient northern rise
@@ -108,14 +63,12 @@ function heightAt(x, z) {
   // town plateau
   h += 5 * gauss(x,z,0,-750,260,220);
   // Carve a sloped entrance, a central chamber and three connected underground routes.
-  const caveInfluence=caveCarveInfluence(x,z);
-  const caveProgress=caveProgressAt(x,z);
-  const descent=smooth(0,160,caveProgress);
-  const caveFloor=THREE.MathUtils.lerp(76.5,39,descent)+1.0*Math.sin(x*.025)*Math.cos(z*.021);
-  h=THREE.MathUtils.lerp(h,caveFloor,caveInfluence);
+  h=blendCaveFloor(h,x,z);
   return h;
 }
 
+let terrainMesh=null;
+const caveCollisionMeshes=[];
 function makeTerrain() {
   const positions = [];
   const colors = [];
@@ -152,6 +105,7 @@ function makeTerrain() {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1 }));
   mesh.receiveShadow = true;
+  terrainMesh=mesh;
   scene.add(mesh);
 }
 makeTerrain();
@@ -394,7 +348,7 @@ function addCaveNetwork() {
     geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
     geo.setIndex(indices);geo.computeVertexNormals();
     const roof=new THREE.Mesh(geo,route.name==="main"?rock:darkRock);
-    roof.castShadow=true;roof.receiveShadow=true;scene.add(roof);
+    roof.castShadow=true;roof.receiveShadow=true;scene.add(roof);caveCollisionMeshes.push(roof);
 
     // Timber braces are sparse landmarks, not a continuous tunnel cage.
     const braceCount=Math.max(2,Math.floor(curve.getLength()/58));
@@ -422,7 +376,7 @@ function addCaveNetwork() {
   chamberCeiling.position.set(-455,heightAt(-455,-520)+1.2,-520);
   chamberCeiling.scale.y=.46;
   chamberCeiling.receiveShadow=true;
-  scene.add(chamberCeiling);
+  scene.add(chamberCeiling);caveCollisionMeshes.push(chamberCeiling);
 
   const crystalSpots=[[-500,-485],[-465,-535],[-420,-510],[-385,-565],[-485,-600],[-320,-625]];
   crystalSpots.forEach(([x,z],i)=>{
@@ -586,6 +540,9 @@ scene.add(player);
 
 const climbState={learned:false,mastery:1,tokens:0,stamina:100,maxStamina:100,active:false,normal:new THREE.Vector3(0,0,1),message:"길드 교관에게서 벽타기를 배울 수 있습니다."};
 const climbRaycaster=new THREE.Raycaster();
+const cameraRaycaster=new THREE.Raycaster();
+const ceilingRaycaster=new THREE.Raycaster();
+const upDirection=new THREE.Vector3(0,1,0);
 const climbUp=new THREE.Vector3(0,1,0);
 const climbPanel=document.createElement("div");
 climbPanel.id="climb-panel";
@@ -742,10 +699,31 @@ function animate() {
     if(player.position.y<=ground){player.position.y=ground;velocityY=0;grounded=true;}
     if(grounded)climbState.stamina=Math.min(climbState.maxStamina,climbState.stamina+20*dt);
   }
+  // Keep the player's head below cave ceilings during jumps.
+  ceilingRaycaster.set(player.position.clone().add(new THREE.Vector3(0,1,0)),upDirection);
+  ceilingRaycaster.far=15;
+  const ceilingHits=ceilingRaycaster.intersectObjects(caveCollisionMeshes,false);
+  if(ceilingHits.length && player.position.y+12.2>ceilingHits[0].point.y){
+    player.position.y=ceilingHits[0].point.y-12.2;
+    if(velocityY>0)velocityY=0;
+  }
+
   cameraTarget.set(player.position.x,player.position.y+8,player.position.z);
   const distance=24;
   cameraOffset.set(Math.sin(yaw)*distance*Math.cos(pitch),12+Math.sin(pitch)*distance,Math.cos(yaw)*distance*Math.cos(pitch));
-  camera.position.lerp(cameraTarget.clone().add(cameraOffset),1-Math.pow(.001,dt));
+  const desiredCamera=cameraTarget.clone().add(cameraOffset);
+  const cameraDirection=desiredCamera.clone().sub(cameraTarget).normalize();
+  cameraRaycaster.set(cameraTarget,cameraDirection);
+  cameraRaycaster.far=distance+16;
+  const cameraHits=cameraRaycaster.intersectObjects([terrainMesh,...caveCollisionMeshes],false);
+  let cameraBlocked=false;
+  if(cameraHits.length){
+    const safeDistance=Math.max(3,cameraHits[0].distance-1.8);
+    desiredCamera.copy(cameraTarget).addScaledVector(cameraDirection,Math.min(distance,safeDistance));
+    cameraBlocked=true;
+  }
+  camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
+  if(cameraBlocked)camera.position.copy(desiredCamera);
   camera.lookAt(cameraTarget);
   document.querySelector("#location").textContent=regionName(player.position.x,player.position.z);
   climbFill.style.width=(climbState.stamina/climbState.maxStamina*100)+"%";
