@@ -59,3 +59,14 @@ python3 -m http.server 8000
 - 숲 나무의 InstancedMesh 렌더링으로 드로우콜 절감
 
 현재는 지형과 이동 감각을 확인하는 초기 블록아웃입니다. 실제 벽타기, 몬스터, 보스, 퀘스트, 정식 건축물, 동굴 내부 탐험과 성능 검증은 아직 구현되지 않았습니다.
+
+
+## Climbing prototype controls
+
+- Walk to the guild instructor outside the Adventurer Guild and press `G` to learn the climbing skill.
+- Face the layered canyon cliff and press `E` to attach to a climbable surface.
+- While climbing, use `W/S` to move vertically and `A/D` to traverse sideways.
+- Press `Space` to jump away from the wall.
+- Stamina is consumed while climbing and regenerates while standing on the ground.
+
+This is an early traversal prototype. Edge transitions, corner traversal, climbing animations, and mastery-material upgrades still require implementation and browser testing.
