@@ -346,12 +346,11 @@ function addCaveNetwork() {
   const darkRock=new THREE.MeshStandardMaterial({color:0x303b39,roughness:1,side:THREE.DoubleSide});
   const crystalMat=new THREE.MeshStandardMaterial({color:0x75d6d0,emissive:0x164d50,emissiveIntensity:1.15,roughness:.28,metalness:.18});
   const supportMat=new THREE.MeshStandardMaterial({color:0x67513b,roughness:1});
-  const caveLights=[];
   for(const route of CAVE_ROUTES) {
     const curve=new THREE.CatmullRomCurve3(route.points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+.2,z)));
     const samples=Math.max(32,route.points.length*18);
     const positions=[],indices=[];
-    const radial=14,segments=16;
+    const segments=16;
     for(let i=0;i<=samples;i++) {
       const t=i/samples;
       const point=curve.getPoint(t);
@@ -396,6 +395,14 @@ function addCaveNetwork() {
   chamberFloor.rotation.x=-Math.PI/2;
   chamberFloor.position.set(-455,heightAt(-455,-520)+.25,-520);
   scene.add(chamberFloor);
+  const chamberCeiling=new THREE.Mesh(
+    new THREE.SphereGeometry(52,40,20,0,Math.PI*2,0,Math.PI/2),
+    new THREE.MeshStandardMaterial({color:0x3e4843,roughness:1,side:THREE.DoubleSide})
+  );
+  chamberCeiling.position.set(-455,heightAt(-455,-520)+1.2,-520);
+  chamberCeiling.scale.y=.46;
+  chamberCeiling.receiveShadow=true;
+  scene.add(chamberCeiling);
 
   const crystalSpots=[[-500,-485],[-465,-535],[-420,-510],[-385,-565],[-485,-600],[-320,-625]];
   crystalSpots.forEach(([x,z],i)=>{
@@ -406,7 +413,7 @@ function addCaveNetwork() {
     crystal.rotation.set(.15*i,.4*i,.08*i);
     crystal.castShadow=true;scene.add(crystal);
     const light=new THREE.PointLight(0x68d9d2,1.15,52,2);
-    light.position.copy(crystal.position);scene.add(light);caveLights.push(light);
+    light.position.copy(crystal.position);scene.add(light);
   });
 
   // A small underground pool marks the end of the eastern branch.
@@ -672,7 +679,7 @@ function regionName(x,z) {
   if(Math.hypot(x/180,(z+750)/160)<1.5)return "모험가 마을";
   if(Math.hypot((x-650)/250,(z-300)/200)<1.25)return "정령 호수";
   if(Math.hypot((x-650)/360,(z+500)/290)<1.2)return "거대 협곡";
-  if(Math.hypot((x+550)/220,(z+400)/220)<1.2)return "다갈래 동굴";
+  if(Math.hypot((x+455)/250,(z+535)/260)<1.35)return "다갈래 동굴";
   if(Math.hypot((x+660)/350,(z-280)/420)<1.15)return "늑대 숲";
   if(z>600)return "고대 유적";
   return "중앙 초원";
