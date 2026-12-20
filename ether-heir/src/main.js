@@ -481,6 +481,7 @@ function tryStartClimb() {
   const hits=climbRaycaster.intersectObject(climbableCliff,false);
   if(!hits.length){climbState.message="앞쪽에 등반 가능한 암벽이 없습니다.";return;}
   const hit=hits[0],normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+  if(normal.dot(facing)>0) normal.negate();
   climbState.normal.copy(normal);
   player.position.set(hit.point.x+normal.x*3.4,Math.max(player.position.y,hit.point.y-6),hit.point.z+normal.z*3.4);
   velocityY=0;grounded=false;climbState.active=true;
@@ -495,10 +496,12 @@ function updateClimbing(dt,forward,side) {
   const speed=7.2+climbState.mastery*.35;
   const candidate=player.position.clone().addScaledVector(tangent,side*speed*dt).addScaledVector(climbUp,forward*speed*dt);
   const origin=candidate.clone().addScaledVector(climbState.normal,9).addScaledVector(climbUp,6);
-  climbRaycaster.set(origin,climbState.normal.clone().negate());climbRaycaster.far=18;
+  const rayDirection=climbState.normal.clone().negate();
+  climbRaycaster.set(origin,rayDirection);climbRaycaster.far=18;
   const hits=climbRaycaster.intersectObject(climbableCliff,false);
   if(hits.length){
     const hit=hits[0],normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+    if(normal.dot(rayDirection)>0) normal.negate();
     climbState.normal.copy(normal);
     player.position.set(hit.point.x+normal.x*3.4,hit.point.y-6,hit.point.z+normal.z*3.4);
     player.rotation.y=Math.atan2(-normal.x,normal.z);
