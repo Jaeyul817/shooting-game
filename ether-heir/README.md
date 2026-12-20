@@ -63,10 +63,10 @@ python3 -m http.server 8000
 
 ## Climbing prototype controls
 
-- Walk to the guild instructor outside the Adventurer Guild and press `G` to learn the climbing skill.
+- Walk to the guild instructor outside the Adventurer Guild and press `G` to learn the climbing skill. Later, return to the instructor with a collected climbing sigil and press `G` again to upgrade mastery.
 - Face the layered canyon cliff and press `E` to attach to a climbable surface.
 - While climbing, use `W/S` to move vertically and `A/D` to traverse sideways.
 - Press `Space` to jump away from the wall.
-- Stamina is consumed while climbing and regenerates while standing on the ground.
+- Stamina is consumed while climbing and regenerates while standing on the ground. Nine glowing climbing sigils are placed along the canyon routes; each one grants one guaranteed mastery upgrade at the guild instructor.
 
 This is an early traversal prototype. Edge transitions, corner traversal, climbing animations, and mastery-material upgrades still require implementation and browser testing.
