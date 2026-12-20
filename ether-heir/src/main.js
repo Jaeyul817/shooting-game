@@ -56,7 +56,7 @@ function caveCarveInfluence(x,z) {
       const dx=x-(ax+vx*t), dz=z-(az+vz*t);
       const distance=Math.hypot(dx,dz);
       const progress=travelled+length*t;
-      const mouthFade=smooth(0,72,progress);
+      const mouthFade=smooth(0,150,progress);
       const corridorFade=1-smooth(18,39,distance);
       influence=Math.max(influence,mouthFade*corridorFade);
       travelled+=length;
