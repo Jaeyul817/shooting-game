@@ -322,6 +322,7 @@ addVillage();
 addCaveEntrance();
 addCanyonFloor();
 
+let climbableCliff=null;
 function addCanyonCliffs() {
   // Build a broken, layered rock escarpment around the broad canyon basin.
   const centerX=650, centerZ=-500, radiusX=330, radiusZ=265;
@@ -363,7 +364,7 @@ function addCanyonCliffs() {
   geo.setIndex(indices);
   geo.computeVertexNormals();
   const wall=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));
-  wall.castShadow=true; wall.receiveShadow=true; scene.add(wall);
+  wall.castShadow=true; wall.receiveShadow=true; scene.add(wall); climbableCliff=wall;
 
   // Two broad switchback routes make the canyon floor reachable without turning
   // the entire escarpment into a walkable slope.
@@ -371,7 +372,6 @@ function addCanyonCliffs() {
   addPath([[430,-390],[470,-420],[520,-450],[565,-485],[610,-520],[650,-555]],3.6);
 }
 addCanyonCliffs();
-
 
 // Main routes are subtle guide paths, not barriers; free exploration remains possible.
 addPath([[0,-750],[0,-520],[20,-300],[0,-80],[0,160],[0,430],[0,800]],3.2);
@@ -398,6 +398,17 @@ cloak.position.set(0,5.7,-1.5); player.add(cloak);
 player.position.set(0,heightAt(0,0),0);
 scene.add(player);
 
+const climbState={learned:false,mastery:1,stamina:100,maxStamina:100,active:false,normal:new THREE.Vector3(0,0,1),message:"길드 교관에게서 벽타기를 배울 수 있습니다."};
+const climbRaycaster=new THREE.Raycaster();
+const climbUp=new THREE.Vector3(0,1,0);
+const climbPanel=document.createElement("div");
+climbPanel.id="climb-panel";
+climbPanel.innerHTML='<div class="climb-heading">벽타기 <span id="climb-rank">미습득</span></div><div class="climb-meter"><div id="climb-fill"></div></div><div class="climb-caption" id="climb-caption">길드 교관에게서 기술을 배울 수 있습니다.</div>';
+document.querySelector("#game").append(climbPanel);
+const climbFill=document.querySelector("#climb-fill");
+const climbRank=document.querySelector("#climb-rank");
+const climbCaption=document.querySelector("#climb-caption");
+
 const keys = {};
 let yaw=0, pitch=-0.18, velocityY=0, grounded=true, locked=false;
 const move = new THREE.Vector3();
@@ -423,9 +434,62 @@ document.addEventListener("mousemove",e=>{
 document.addEventListener("keydown",e=>{
   keys[e.code]=true;
   if(["Space","ArrowUp","ArrowDown"].includes(e.code)) e.preventDefault();
-  if(e.code==="Space" && grounded){velocityY=18;grounded=false;}
+  if(e.code==="Space" && climbState.active) {
+    climbState.active=false; velocityY=13; grounded=false; climbState.message="벽에서 도약했습니다.";
+  } else if(e.code==="Space" && grounded){velocityY=18;grounded=false;}
+  if(e.code==="KeyG" && !e.repeat) learnClimbingAtGuild();
+  if(e.code==="KeyE" && !e.repeat) tryStartClimb();
 });
 document.addEventListener("keyup",e=>keys[e.code]=false);
+
+
+function learnClimbingAtGuild() {
+  const distance=Math.hypot(player.position.x-guildTrainerPosition.x,player.position.z-guildTrainerPosition.z);
+  if(distance>48){climbState.message="벽타기 교관은 모험가 길드 앞에 있습니다.";return;}
+  if(!climbState.learned){climbState.learned=true;climbState.mastery=1;climbState.stamina=100;climbState.message="벽타기 습득! E로 등반 가능한 암벽에 붙으세요.";}
+  else climbState.message="벽타기 숙련도 "+climbState.mastery+"단계입니다. 숙련 재료 시스템은 다음 단계에서 연결합니다.";
+}
+function tryStartClimb() {
+  if(!climbState.learned){climbState.message="먼저 길드 교관에게 벽타기를 배워야 합니다.";return;}
+  if(!climbableCliff){climbState.message="등반 지형을 불러오지 못했습니다.";return;}
+  if(climbState.stamina<=0){climbState.message="스태미나가 부족합니다.";return;}
+  const facing=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw)).normalize();
+  climbRaycaster.set(player.position.clone().add(new THREE.Vector3(0,6,0)),facing);
+  climbRaycaster.far=14;
+  const hits=climbRaycaster.intersectObject(climbableCliff,false);
+  if(!hits.length){climbState.message="앞쪽에 등반 가능한 암벽이 없습니다.";return;}
+  const hit=hits[0],normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+  climbState.normal.copy(normal);
+  player.position.set(hit.point.x+normal.x*3.4,Math.max(player.position.y,hit.point.y-6),hit.point.z+normal.z*3.4);
+  velocityY=0;grounded=false;climbState.active=true;
+  climbState.message="등반 중 · W/S 상승·하강 · A/D 측면 이동 · Space 도약";
+}
+function updateClimbing(dt,forward,side) {
+  if(!climbState.active)return false;
+  if(climbState.stamina<=0.01){climbState.active=false;velocityY=-4;climbState.message="스태미나가 소진되어 등반을 멈췄습니다.";return false;}
+  const drain=7.5*(1-(climbState.mastery-1)*.045);
+  climbState.stamina=Math.max(0,climbState.stamina-drain*dt);
+  const tangent=new THREE.Vector3().crossVectors(climbUp,climbState.normal).normalize();
+  const speed=7.2+climbState.mastery*.35;
+  const candidate=player.position.clone().addScaledVector(tangent,side*speed*dt).addScaledVector(climbUp,forward*speed*dt);
+  const origin=candidate.clone().addScaledVector(climbState.normal,9).addScaledVector(climbUp,6);
+  climbRaycaster.set(origin,climbState.normal.clone().negate());climbRaycaster.far=18;
+  const hits=climbRaycaster.intersectObject(climbableCliff,false);
+  if(hits.length){
+    const hit=hits[0],normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+    climbState.normal.copy(normal);
+    player.position.set(hit.point.x+normal.x*3.4,hit.point.y-6,hit.point.z+normal.z*3.4);
+    player.rotation.y=Math.atan2(-normal.x,normal.z);
+    climbState.message="등반 중 · 스태미나 "+Math.round(climbState.stamina)+"%";
+    return true;
+  }
+  const ground=heightAt(candidate.x,candidate.z);
+  if(candidate.y>ground+5 && forward>0){
+    player.position.set(candidate.x,ground,candidate.z);climbState.active=false;grounded=true;velocityY=0;climbState.message="절벽 위로 올라왔습니다.";return false;
+  }
+  climbState.message="암벽 끝입니다. 옆으로 이동하거나 다른 경로를 찾아보세요.";
+  return true;
+}
 
 function regionName(x,z) {
   if(Math.hypot(x/180,(z+750)/160)<1.5)return "모험가 마을";
@@ -444,8 +508,9 @@ function animate() {
   animateWater(clock.elapsedTime);
   const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
   const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+  const climbingHandled=updateClimbing(dt,forward,side);
   move.set(side,0,-forward);
-  if(move.lengthSq()>0) {
+  if(!climbState.active && !climbingHandled && move.lengthSq()>0) {
     move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
     const speed=keys.ShiftLeft||keys.ShiftRight?25:14;
     const stepX=move.x*speed*dt;
@@ -464,16 +529,22 @@ function animate() {
   }
   player.position.x=clamp(player.position.x,-HALF+12,HALF-12);
   player.position.z=clamp(player.position.z,-HALF+12,HALF-12);
-  velocityY-=42*dt;
-  player.position.y+=velocityY*dt;
-  const ground=heightAt(player.position.x,player.position.z);
-  if(player.position.y<=ground){player.position.y=ground;velocityY=0;grounded=true;}
+  if(!climbState.active){
+    velocityY-=42*dt;player.position.y+=velocityY*dt;
+    const ground=heightAt(player.position.x,player.position.z);
+    if(player.position.y<=ground){player.position.y=ground;velocityY=0;grounded=true;}
+    if(grounded)climbState.stamina=Math.min(climbState.maxStamina,climbState.stamina+20*dt);
+  }
   cameraTarget.set(player.position.x,player.position.y+8,player.position.z);
   const distance=24;
   cameraOffset.set(Math.sin(yaw)*distance*Math.cos(pitch),12+Math.sin(pitch)*distance,Math.cos(yaw)*distance*Math.cos(pitch));
   camera.position.lerp(cameraTarget.clone().add(cameraOffset),1-Math.pow(.001,dt));
   camera.lookAt(cameraTarget);
   document.querySelector("#location").textContent=regionName(player.position.x,player.position.z);
+  climbFill.style.width=(climbState.stamina/climbState.maxStamina*100)+"%";
+  climbRank.textContent=climbState.learned?"숙련 "+climbState.mastery+"/10":"미습득";
+  const nearGuild=Math.hypot(player.position.x-guildTrainerPosition.x,player.position.z-guildTrainerPosition.z)<48;
+  climbCaption.textContent=climbState.active?climbState.message:(nearGuild?"G: "+(climbState.learned?"교관과 대화":"벽타기 배우기")+" · "+climbState.message:(climbState.learned?"E: 암벽 등반 시작 · "+climbState.message:climbState.message));
   renderer.render(scene,camera);
 }
 animate();
