@@ -318,7 +318,29 @@ function addCanyonFloor() {
   scene.add(river);
 }
 addRuins();
+
 addVillage();
+
+const guildTrainerPosition = new THREE.Vector3(0,heightAt(0,-665),-665);
+const trainerBeacon = new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,13,10),new THREE.MeshBasicMaterial({color:0x8ce6c1,transparent:true,opacity:.75}));
+trainerBeacon.position.set(0,guildTrainerPosition.y+7,-665); scene.add(trainerBeacon);
+const trainerRing = new THREE.Mesh(new THREE.TorusGeometry(5,.65,8,32),new THREE.MeshBasicMaterial({color:0xb8f3d8}));
+trainerRing.rotation.x=Math.PI/2; trainerRing.position.set(0,guildTrainerPosition.y+1,-665); scene.add(trainerRing);
+const instructor=new THREE.Group();
+const instructorBody=new THREE.Mesh(new THREE.CapsuleGeometry(2.5,6,4,8),new THREE.MeshStandardMaterial({color:0x315b50,roughness:.8}));
+instructorBody.position.y=5; instructor.add(instructorBody);
+const instructorHead=new THREE.Mesh(new THREE.SphereGeometry(2.1,14,12),new THREE.MeshStandardMaterial({color:0xd9b99b,roughness:.8}));
+instructorHead.position.y=10.2; instructor.add(instructorHead);
+const instructorHair=new THREE.Mesh(new THREE.SphereGeometry(2.15,12,8),new THREE.MeshStandardMaterial({color:0x344039,roughness:1}));
+instructorHair.position.set(0,11.4,-.2); instructorHair.scale.set(1.05,.65,1); instructor.add(instructorHair);
+const instructorStaff=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,15,7),new THREE.MeshStandardMaterial({color:0x8b6743,roughness:1}));
+instructorStaff.position.set(3,7,0); instructorStaff.rotation.z=-.12; instructor.add(instructorStaff);
+instructor.position.set(30,guildTrainerPosition.y,-665);
+instructor.rotation.y=-Math.PI/2;
+instructor.traverse(obj=>{if(obj.isMesh)obj.castShadow=true;});
+scene.add(instructor);
+addLabel("길드 교관",30,-665,"#c7f2d7");
+
 addCaveEntrance();
 addCanyonFloor();
 
