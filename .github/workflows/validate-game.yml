@@ -11,7 +11,7 @@ on:
       - ".github/workflows/validate-game.yml"
 
 jobs:
-  syntax:
+  syntax-and-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,3 +20,7 @@ jobs:
           node-version: "22"
       - name: Check game module syntax
         run: node --input-type=module --check < ether-heir/src/main.js
+      - name: Check cave geometry module syntax
+        run: node --check ether-heir/src/cave-geometry.js
+      - name: Run cave geometry tests
+        run: node --test ether-heir/test/*.test.js
