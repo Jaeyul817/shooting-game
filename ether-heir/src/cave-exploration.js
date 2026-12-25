@@ -60,6 +60,7 @@ export function interactCave(progress, target) {
   }
   if (type === "boss-defeated") {
     if (!next.bossAwakened) return { progress: next, changed: false, message: "수호자가 아직 깨어나지 않았습니다." };
+    if (next.bossDefeated) return { progress: next, changed: false, message: "수호자는 이미 쓰러졌습니다." };
     next.bossDefeated = true;
     return { progress: next, changed: true, message: "고대 수호자가 쓰러졌습니다. 핵을 획득할 수 있습니다." };
   }
