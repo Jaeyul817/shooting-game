@@ -969,7 +969,7 @@ function updateGuardianEncounter(dt){
     guardianMesh.position.y=heightAt(bossPosition.x,bossPosition.z)+bob;
     if(guardianMesh.userData.flash>0){
       guardianMesh.userData.flash=Math.max(0,guardianMesh.userData.flash-dt);
-      guardianMesh.scale.setScalar(guardianMesh.userData.flash>0?.81:.78);
+      guardianMesh.scale.setScalar(guardianMesh.userData.flash > 0 ? 0.81 : 0.78);
     }
   }
   if(result.event?.type==="telegraph"){
