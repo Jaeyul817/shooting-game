@@ -6,6 +6,7 @@ export function createCaveProgress() {
     gateOpen: false,
     activatedPylons: [],
     vaultOpen: false,
+    bossAwakened: false,
     rewardClaimed: false
   };
 }
@@ -48,18 +49,19 @@ export function interactCave(progress, target) {
       next.vaultOpen = true;
       return { progress: next, changed: true, activatePylon: true, openVault: true, message: "세 장치가 공명합니다. 중앙 제단의 봉인이 풀렸습니다." };
     }
-    return {
-      progress: next,
-      changed: true,
-      activatePylon: true,
-      message: "고대 장치가 작동했습니다. 남은 장치: " + (3 - next.activatedPylons.length) + "개."
-    };
+    return { progress: next, changed: true, activatePylon: true, message: "고대 장치가 작동했습니다. 남은 장치: " + (3 - next.activatedPylons.length) + "개." };
   }
   if (type === "vault") {
     if (!next.vaultOpen) return { progress: next, changed: false, message: "세 고대 장치가 모두 작동해야 합니다." };
+    if (next.bossAwakened) return { progress: next, changed: false, message: "고대 수호자가 이미 깨어났습니다." };
+    next.bossAwakened = true;
+    return { progress: next, changed: true, awakenBoss: true, message: "제단의 핵이 빛나며 고대 수호자가 깨어납니다!" };
+  }
+  if (type === "boss-reward") {
+    if (!next.bossAwakened) return { progress: next, changed: false, message: "아직 수호자의 흔적이 없습니다." };
     if (next.rewardClaimed) return { progress: next, changed: false, message: "제단의 보상을 이미 획득했습니다." };
     next.rewardClaimed = true;
-    return { progress: next, changed: true, hideTarget: true, claimReward: true, message: "고대 수호자의 핵을 획득했습니다." };
+    return { progress: next, changed: true, claimReward: true, message: "고대 수호자의 핵을 획득했습니다." };
   }
   return { progress: next, changed: false, message: "반응이 없습니다." };
 }
