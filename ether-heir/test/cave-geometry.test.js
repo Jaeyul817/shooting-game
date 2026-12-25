@@ -56,6 +56,8 @@ test("deep chamber and abandoned mine endpoints are carved into the underground 
   assert.ok(mineInfluence>0.9);
   assert.ok(caveFloorAt(-405,-560)<40.5);
   assert.ok(caveFloorAt(-515,-635)<40.5);
+  assert.ok(caveCarveInfluence(-475,-675)>0.9);
+  assert.ok(caveFloorAt(-475,-675)<40.5);
 });
 
 import { createCaveProgress, interactCave } from "../src/cave-exploration.js";
@@ -90,5 +92,46 @@ test("underground spring restores stamina only once", () => {
   assert.equal(first.restoreStamina, true);
   const second = interactCave(first.progress, "spring");
   assert.equal(second.restoreStamina, undefined);
+  assert.equal(second.changed, false);
+});
+
+test("ancient pylons cannot be activated before the gate opens", () => {
+  const result = interactCave(createCaveProgress(), { type: "pylon", id: "north" });
+  assert.equal(result.changed, false);
+  assert.equal(result.progress.activatedPylons.length, 0);
+});
+
+test("three distinct pylons open the inner vault", () => {
+  let state = createCaveProgress();
+  state = interactCave(state, "mine-cache").progress;
+  state = interactCave(state, "relic").progress;
+  state = interactCave(state, "gate").progress;
+  state = interactCave(state, { type: "pylon", id: "north" }).progress;
+  state = interactCave(state, { type: "pylon", id: "southwest" }).progress;
+  const third = interactCave(state, { type: "pylon", id: "southeast" });
+  assert.equal(third.progress.vaultOpen, true);
+  assert.equal(third.openVault, true);
+  assert.equal(third.progress.activatedPylons.length, 3);
+});
+
+test("the same pylon cannot be counted twice", () => {
+  let state = createCaveProgress();
+  state.gateOpen = true;
+  state = interactCave(state, { type: "pylon", id: "north" }).progress;
+  const duplicate = interactCave(state, { type: "pylon", id: "north" });
+  assert.equal(duplicate.changed, false);
+  assert.equal(duplicate.progress.activatedPylons.length, 1);
+});
+
+test("vault reward can be claimed once after all pylons activate", () => {
+  let state = createCaveProgress();
+  state.gateOpen = true;
+  for (const id of ["north", "southwest", "southeast"]) {
+    state = interactCave(state, { type: "pylon", id }).progress;
+  }
+  const first = interactCave(state, "vault");
+  assert.equal(first.claimReward, true);
+  assert.equal(first.progress.rewardClaimed, true);
+  const second = interactCave(first.progress, "vault");
   assert.equal(second.changed, false);
 });
