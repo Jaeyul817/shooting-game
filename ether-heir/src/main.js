@@ -930,6 +930,29 @@ function tryPlayerAttack(){
 
 function updateGuardianEncounter(dt){
   combatState=updateCombatTimers(combatState,dt);
+  if(guardianState.phase==="defeated"){
+    guardianTelegraph.visible=false;
+    if(!caveProgress.bossDefeated){
+      const defeated=interactCave(caveProgress,"boss-defeated");
+      Object.assign(caveProgress,defeated.progress);
+    }
+    if(!caveProgress.rewardClaimed){
+      const reward=interactCave(caveProgress,"boss-reward");
+      Object.assign(caveProgress,reward.progress);
+      if(reward.claimReward)guardianMessage=reward.message;
+    }
+    if(combatState.hp<=0 && playerRespawnTimer<=0)playerRespawnTimer=2.2;
+    if(playerRespawnTimer>0){
+      playerRespawnTimer-=dt;
+      if(playerRespawnTimer<=0){
+        combatState={...combatState,hp:combatState.maxHp,invulnerability:2.2,defeated:false};
+        player.position.set(-475,heightAt(-475,-620),-620);
+        velocityY=0;grounded=true;
+        guardianMessage="전투 불능에서 회복했습니다. 다시 도전할 수 있습니다.";
+      }
+    }
+    return;
+  }
   if(guardianState.phase!=="active")return;
   const bossPosition={x:guardianMesh.position.x,z:guardianMesh.position.z};
   const playerPosition={x:player.position.x,z:player.position.z};
@@ -962,14 +985,6 @@ function updateGuardianEncounter(dt){
     }else guardianMessage="공격을 피했습니다!";
   }
   if(result.event?.type==="recover")guardianMessage="수호자의 움직임이 잠시 멈췄습니다. 반격 기회!";
-  if(guardianState.phase==="defeated"){
-    guardianTelegraph.visible=false;
-    const defeated=interactCave(caveProgress,"boss-defeated");
-    Object.assign(caveProgress,defeated.progress);
-    const reward=interactCave(caveProgress,"boss-reward");
-    Object.assign(caveProgress,reward.progress);
-    if(reward.claimReward)guardianMessage=reward.message;
-  }
   if(combatState.hp<=0 && playerRespawnTimer<=0)playerRespawnTimer=2.2;
   if(playerRespawnTimer>0){
     playerRespawnTimer-=dt;
