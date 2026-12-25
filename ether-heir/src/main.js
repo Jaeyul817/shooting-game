@@ -73,6 +73,7 @@ const caveCollisionMeshes=[];
 const caveInteractables=[];
 const caveProgress=createCaveProgress();
 let ancientGate=null;
+let innerVaultMesh=null;
 function makeTerrain() {
   const positions = [];
   const colors = [];
@@ -474,6 +475,63 @@ function addCaveNetwork() {
     spike.position.set(x,heightAt(x,z)+4,z);spike.rotation.z=Math.cos(a)*.18;spike.rotation.x=Math.sin(a)*.18;scene.add(spike);
   }
 
+  // Inner sanctum beyond the sealed gate: a circular puzzle chamber.
+  const sanctumX=-475,sanctumZ=-675,sanctumY=heightAt(sanctumX,sanctumZ);
+  const sanctumFloor=new THREE.Mesh(new THREE.CircleGeometry(50,56),new THREE.MeshStandardMaterial({color:0x55534a,roughness:.92,metalness:.12}));
+  sanctumFloor.rotation.x=-Math.PI/2;
+  sanctumFloor.position.set(sanctumX,sanctumY+.35,sanctumZ);
+  sanctumFloor.receiveShadow=true;scene.add(sanctumFloor);
+  const sanctumCeiling=new THREE.Mesh(
+    new THREE.SphereGeometry(50,40,20,0,Math.PI*2,0,Math.PI/2),
+    new THREE.MeshStandardMaterial({color:0x343b38,roughness:1,side:THREE.DoubleSide})
+  );
+  sanctumCeiling.position.set(sanctumX,sanctumY+1.2,sanctumZ);
+  sanctumCeiling.scale.y=.52;sanctumCeiling.receiveShadow=true;
+  scene.add(sanctumCeiling);caveCollisionMeshes.push(sanctumCeiling);
+
+  const sanctumStone=new THREE.MeshStandardMaterial({color:0x777565,roughness:.88});
+  const sanctumGold=new THREE.MeshStandardMaterial({color:0x9a8050,metalness:.62,roughness:.38});
+  for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4;
+    const x=sanctumX+Math.cos(angle)*42,z=sanctumZ+Math.sin(angle)*42;
+    const pillar=new THREE.Mesh(new THREE.CylinderGeometry(2.8,3.6,17,8),sanctumStone);
+    pillar.position.set(x,sanctumY+8.5,z);pillar.castShadow=true;scene.add(pillar);
+    const capital=new THREE.Mesh(new THREE.BoxGeometry(8,2,8),sanctumGold);
+    capital.position.set(x,sanctumY+17.5,z);scene.add(capital);
+  }
+
+  const pylonSpots=[
+    {id:"north",x:-475,z:-638},
+    {id:"southwest",x:-510,z:-697},
+    {id:"southeast",x:-440,z:-697}
+  ];
+  for(const spot of pylonSpots){
+    const pylon=new THREE.Group();
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(5.2,6.5,2.2,8),sanctumGold);
+    base.position.y=1.1;pylon.add(base);
+    const shaft=new THREE.Mesh(new THREE.BoxGeometry(4.2,11,4.2),sanctumStone);
+    shaft.position.y=7.2;pylon.add(shaft);
+    const rune=new THREE.Mesh(new THREE.OctahedronGeometry(2.8,1),new THREE.MeshStandardMaterial({color:0x72bcb4,emissive:0x143b3a,emissiveIntensity:.35,metalness:.35,roughness:.25}));
+    rune.position.y=14.2;pylon.add(rune);
+    pylon.position.set(spot.x,heightAt(spot.x,spot.z),spot.z);
+    pylon.traverse(object=>{if(object.isMesh)object.castShadow=true;});
+    scene.add(pylon);
+    caveInteractables.push({type:"pylon",id:spot.id,mesh:pylon,position:pylon.position,label:"고대 장치"});
+  }
+
+  const vaultBase=new THREE.Mesh(new THREE.CylinderGeometry(11,13,4,12),sanctumGold);
+  vaultBase.position.set(sanctumX,sanctumY+2,sanctumZ);scene.add(vaultBase);
+  innerVaultMesh=new THREE.Group();
+  const vaultCore=new THREE.Mesh(new THREE.IcosahedronGeometry(5.5,1),new THREE.MeshStandardMaterial({color:0x9b8050,emissive:0x33210b,emissiveIntensity:.5,metalness:.55,roughness:.24}));
+  vaultCore.position.set(sanctumX,sanctumY+10,sanctumZ);
+  const vaultRing=new THREE.Mesh(new THREE.TorusGeometry(8,.7,8,48),sanctumGold);
+  vaultRing.position.set(sanctumX,sanctumY+10,sanctumZ);vaultRing.rotation.x=Math.PI/2;
+  innerVaultMesh.add(vaultCore,vaultRing);scene.add(innerVaultMesh);
+  caveInteractables.push({type:"vault",mesh:innerVaultMesh,position:innerVaultMesh.position,label:"중앙 제단"});
+
+  const sanctumLight=new THREE.PointLight(0x68bdb3,1.1,95,2);
+  sanctumLight.position.set(sanctumX,sanctumY+18,sanctumZ);scene.add(sanctumLight);
+
   const junctionLabel=addLabel("수정 분기점",-455,-520,"#b5fff1");
   junctionLabel.position.y=heightAt(-455,-520)+12;
   const springLabel=addLabel("지하 샘",-300,-665,"#b5fff1");
@@ -751,13 +809,30 @@ function tryCaveInteraction() {
     caveMessage="주변에 조사할 대상이 없습니다.";
     return;
   }
-  const result=interactCave(caveProgress,nearest.type);
+  const target=nearest.type==="pylon"?{type:"pylon",id:nearest.id}:nearest.type;
+  const result=interactCave(caveProgress,target);
   Object.assign(caveProgress,result.progress);
   caveMessage=result.message;
   if(result.hideTarget) nearest.mesh.visible=false;
   if(result.openGate && ancientGate){
     ancientGate.rotation.y=Math.PI/2;
     ancientGate.position.x+=12.5;
+  }
+  if(result.activatePylon){
+    nearest.mesh.traverse(object=>{
+      if(object.isMesh && object.material){
+        object.material.emissive=new THREE.Color(0x38d9c8);
+        object.material.emissiveIntensity=1.8;
+      }
+    });
+  }
+  if(result.openVault && innerVaultMesh){
+    innerVaultMesh.traverse(object=>{
+      if(object.isMesh && object.material){
+        object.material.emissive=new THREE.Color(0xf2bd55);
+        object.material.emissiveIntensity=2.2;
+      }
+    });
   }
   if(result.restoreStamina) climbState.stamina=climbState.maxStamina;
 }
@@ -839,7 +914,7 @@ function animate() {
   const nearGuild=Math.hypot(player.position.x-guildTrainerPosition.x,player.position.z-guildTrainerPosition.z)<48;
   climbCaption.textContent=climbState.active?climbState.message:(nearGuild?"G: "+(climbState.learned?"인장 1개로 숙련도 강화":"벽타기 배우기")+" · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:(climbState.learned?"E: 암벽 등반 시작 · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:climbState.message));
   const nearbyCave=caveInteractables.find(target=>target.mesh.visible && Math.hypot(player.position.x-target.position.x,player.position.z-target.position.z)<16);
-  cavePanel.textContent=nearbyCave?("F: "+nearbyCave.label+" 조사 · 파편 "+caveProgress.fragments+"/3"):("동굴 탐험 · 마력 파편 "+caveProgress.fragments+"/3 · "+caveMessage);
+  cavePanel.textContent=nearbyCave?("F: "+nearbyCave.label+" 조사 · 파편 "+caveProgress.fragments+"/3 · 장치 "+caveProgress.activatedPylons.length+"/3"):("동굴 탐험 · 파편 "+caveProgress.fragments+"/3 · 장치 "+caveProgress.activatedPylons.length+"/3 · "+caveMessage);
   renderer.render(scene,camera);
 }
 animate();
