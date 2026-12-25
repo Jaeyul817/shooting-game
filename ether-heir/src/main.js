@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAVE_ROUTES, blendCaveFloor } from "./cave-geometry.js";
 import { createCaveProgress, interactCave } from "./cave-exploration.js";
+import { createCombatState, createGuardianState, awakenGuardian, attackGuardian, damagePlayer as applyPlayerDamage, updateCombatTimers, updateGuardian } from "./combat-system.js";
 
 const WORLD_SIZE = 2000;
 const HALF = WORLD_SIZE / 2;
@@ -72,8 +73,14 @@ let terrainMesh=null;
 const caveCollisionMeshes=[];
 const caveInteractables=[];
 const caveProgress=createCaveProgress();
+let combatState=createCombatState();
+let guardianState=createGuardianState();
 let ancientGate=null;
 let innerVaultMesh=null;
+let guardianMesh=null;
+let guardianTelegraph=null;
+let guardianMessage="고대 수호자의 핵을 조사하면 봉인이 깨어납니다.";
+let playerRespawnTimer=0;
 function makeTerrain() {
   const positions = [];
   const colors = [];
@@ -530,6 +537,49 @@ function addCaveNetwork() {
   innerVaultMesh.add(vaultCore,vaultRing);scene.add(innerVaultMesh);
   caveInteractables.push({type:"vault",mesh:innerVaultMesh,position:innerVaultMesh.position,label:"중앙 제단"});
 
+  // Ancient guardian: dormant until the three pylons release the central seal.
+  guardianMesh=new THREE.Group();
+  const guardianStone=new THREE.MeshStandardMaterial({color:0x59645e,roughness:.72,metalness:.28});
+  const guardianGold=new THREE.MeshStandardMaterial({color:0xb28a4e,roughness:.38,metalness:.68,emissive:0x241707,emissiveIntensity:.55});
+  const guardianCoreMat=new THREE.MeshStandardMaterial({color:0x8ce8dc,emissive:0x267d78,emissiveIntensity:1.6,metalness:.45,roughness:.2});
+  const torso=new THREE.Mesh(new THREE.BoxGeometry(11,13,6),guardianStone);
+  torso.position.y=13;guardianMesh.add(torso);
+  const chest=new THREE.Mesh(new THREE.OctahedronGeometry(3.2,1),guardianCoreMat);
+  chest.position.set(0,14,3.5);guardianMesh.add(chest);
+  const head=new THREE.Mesh(new THREE.IcosahedronGeometry(4.2,1),guardianStone);
+  head.position.y=23;guardianMesh.add(head);
+  const crown=new THREE.Mesh(new THREE.ConeGeometry(3.4,8,6),guardianGold);
+  crown.position.y=29;guardianMesh.add(crown);
+  for(const side of [-1,1]){
+    const shoulder=new THREE.Mesh(new THREE.SphereGeometry(4.1,10,8),guardianGold);
+    shoulder.position.set(side*8,18,0);guardianMesh.add(shoulder);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(4.2,11,4.2),guardianStone);
+    arm.position.set(side*10,10,0);arm.rotation.z=side*.12;guardianMesh.add(arm);
+    const fist=new THREE.Mesh(new THREE.DodecahedronGeometry(3.4,1),guardianGold);
+    fist.position.set(side*10,3,0);guardianMesh.add(fist);
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(4.5,8,5),guardianStone);
+    leg.position.set(side*3.4,3,0);guardianMesh.add(leg);
+  }
+  for(let i=0;i<4;i++){
+    const shard=new THREE.Mesh(new THREE.OctahedronGeometry(2.1,0),guardianCoreMat);
+    const angle=i*Math.PI/2;
+    shard.position.set(Math.cos(angle)*7,25+Math.sin(angle)*2,Math.sin(angle)*7);
+    guardianMesh.add(shard);
+  }
+  guardianMesh.position.set(sanctumX,sanctumY,sanctumZ);
+  guardianMesh.visible=false;
+  guardianMesh.traverse(object=>{if(object.isMesh)object.castShadow=true;});
+  scene.add(guardianMesh);
+
+  guardianTelegraph=new THREE.Group();
+  const warningDisc=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshBasicMaterial({color:0xff765d,transparent:true,opacity:.2,depthWrite:false}));
+  warningDisc.rotation.x=-Math.PI/2;
+  const warningRing=new THREE.Mesh(new THREE.TorusGeometry(1,.45,8,48),new THREE.MeshBasicMaterial({color:0xffa06e,transparent:true,opacity:.95}));
+  warningRing.rotation.x=Math.PI/2;
+  guardianTelegraph.add(warningDisc,warningRing);
+  guardianTelegraph.visible=false;
+  scene.add(guardianTelegraph);
+
   const sanctumLight=new THREE.PointLight(0x68bdb3,1.1,95,2);
   sanctumLight.position.set(sanctumX,sanctumY+18,sanctumZ);scene.add(sanctumLight);
 
@@ -698,6 +748,22 @@ cavePanel.id="cave-panel";
 cavePanel.style.cssText="position:absolute;left:50%;bottom:108px;transform:translateX(-50%);padding:9px 15px;border:1px solid rgba(151,224,211,.55);border-radius:10px;background:rgba(9,22,22,.78);color:#e8fff6;font:13px sans-serif;letter-spacing:.2px;pointer-events:none;white-space:nowrap;";
 document.querySelector("#game").append(cavePanel);
 
+const combatPanel=document.createElement("div");
+combatPanel.id="combat-panel";
+combatPanel.innerHTML='<div class="combat-heading">계승자 <span id="player-hp-text">HP 100 / 100</span></div><div class="combat-meter"><div id="player-hp-fill"></div></div><div class="combat-caption" id="combat-caption">J: 기본 공격 · 고대 수호자와 마주하면 전투가 시작됩니다.</div>';
+document.querySelector("#game").append(combatPanel);
+const guardianPanel=document.createElement("div");
+guardianPanel.id="guardian-panel";
+guardianPanel.innerHTML='<div class="guardian-heading"><span>고대 수호자</span><strong id="guardian-hp-text">600 / 600</strong></div><div class="guardian-meter"><div id="guardian-hp-fill"></div></div><div id="guardian-status">봉인이 풀렸습니다.</div>';
+guardianPanel.style.display="none";
+document.querySelector("#game").append(guardianPanel);
+const playerHpFill=combatPanel.querySelector("#player-hp-fill");
+const playerHpText=combatPanel.querySelector("#player-hp-text");
+const combatCaption=combatPanel.querySelector("#combat-caption");
+const guardianHpFill=guardianPanel.querySelector("#guardian-hp-fill");
+const guardianHpText=guardianPanel.querySelector("#guardian-hp-text");
+const guardianStatus=guardianPanel.querySelector("#guardian-status");
+
 const keys = {};
 let yaw=0, pitch=-0.18, velocityY=0, grounded=true, locked=false;
 const move = new THREE.Vector3();
@@ -729,6 +795,7 @@ document.addEventListener("keydown",e=>{
   if(e.code==="KeyG" && !e.repeat) learnClimbingAtGuild();
   if(e.code==="KeyE" && !e.repeat) tryStartClimb();
   if(e.code==="KeyF" && !e.repeat) tryCaveInteraction();
+  if(e.code==="KeyJ" && !e.repeat) tryPlayerAttack();
 });
 document.addEventListener("keyup",e=>keys[e.code]=false);
 
@@ -835,7 +902,84 @@ function tryCaveInteraction() {
       core.material.emissiveIntensity=2.2;
     }
   }
+  if(result.awakenBoss){
+    guardianState=awakenGuardian(guardianState).state;
+    if(guardianMesh)guardianMesh.visible=true;
+    guardianPanel.style.display="block";
+    guardianMessage="수호자가 깨어났습니다. J로 공격하세요!";
+    combatCaption.textContent="J: 기본 공격 · 붉은 경고 영역에서 벗어나세요.";
+  }
   if(result.restoreStamina) climbState.stamina=climbState.maxStamina;
+}
+
+function tryPlayerAttack(){
+  if(guardianState.phase!=="active")return;
+  const toBoss=new THREE.Vector3(guardianMesh.position.x-player.position.x,0,guardianMesh.position.z-player.position.z);
+  const distance=toBoss.length();
+  const facing=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw)).normalize();
+  const facingDot=distance>0?facing.dot(toBoss.normalize()):1;
+  const result=attackGuardian(guardianState,combatState,{damage:45,distance,facingDot});
+  guardianState=result.state;
+  combatState=result.combat;
+  if(result.hit){
+    guardianMesh.userData.flash=.16;
+    guardianMessage=result.defeated?"고대 수호자가 쓰러졌습니다. 보상을 확인합니다.":"공격 적중! 피해 "+result.damage;
+  }else if(result.reason==="range") guardianMessage="사거리가 닿지 않습니다.";
+  else if(result.reason==="facing") guardianMessage="수호자를 바라보고 공격하세요.";
+}
+
+function updateGuardianEncounter(dt){
+  combatState=updateCombatTimers(combatState,dt);
+  if(guardianState.phase!=="active")return;
+  const bossPosition={x:guardianMesh.position.x,z:guardianMesh.position.z};
+  const playerPosition={x:player.position.x,z:player.position.z};
+  const result=updateGuardian(guardianState,dt,playerPosition,bossPosition);
+  guardianState=result.state;
+  if(guardianMesh){
+    guardianMesh.rotation.y+=dt*.22;
+    const bob=guardianState.patternPhase==="telegraph"?Math.sin(performance.now()*.012)*.35:0;
+    guardianMesh.position.y=heightAt(bossPosition.x,bossPosition.z)+bob;
+    if(guardianMesh.userData.flash>0){
+      guardianMesh.userData.flash=Math.max(0,guardianMesh.userData.flash-dt);
+      guardianMesh.scale.setScalar(guardianMesh.userData.flash>0?1.035:1);
+    }
+  }
+  if(result.event?.type==="telegraph"){
+    guardianMessage=result.event.name+"! 붉은 경고 영역에서 벗어나세요.";
+    guardianTelegraph.visible=true;
+    guardianTelegraph.position.set(result.event.zone.x,heightAt(result.event.zone.x,result.event.zone.z)+.8,result.event.zone.z);
+    guardianTelegraph.scale.setScalar(result.event.zone.radius);
+  }
+  if(result.event?.type==="strike"){
+    guardianTelegraph.visible=false;
+    if(result.event.hit){
+      const hit=applyPlayerDamage(combatState,result.event.damage);
+      combatState=hit.combat;
+      if(hit.hit){
+        guardianMessage="수호자의 공격에 맞았습니다. 피해 "+hit.damage;
+        player.userData.hitFlash=.22;
+      }
+    }else guardianMessage="공격을 피했습니다!";
+  }
+  if(result.event?.type==="recover")guardianMessage="수호자의 움직임이 잠시 멈췄습니다. 반격 기회!";
+  if(guardianState.phase==="defeated"){
+    guardianTelegraph.visible=false;
+    const defeated=interactCave(caveProgress,"boss-defeated");
+    Object.assign(caveProgress,defeated.progress);
+    const reward=interactCave(caveProgress,"boss-reward");
+    Object.assign(caveProgress,reward.progress);
+    if(reward.claimReward)guardianMessage=reward.message;
+  }
+  if(combatState.hp<=0 && playerRespawnTimer<=0)playerRespawnTimer=2.2;
+  if(playerRespawnTimer>0){
+    playerRespawnTimer-=dt;
+    if(playerRespawnTimer<=0){
+      combatState={...combatState,hp:combatState.maxHp,invulnerability:2.2,defeated:false};
+      player.position.set(-475,heightAt(-475,-620),-620);
+      velocityY=0;grounded=true;
+      guardianMessage="전투 불능에서 회복했습니다. 다시 도전할 수 있습니다.";
+    }
+  }
 }
 
 function regionName(x,z) {
@@ -854,6 +998,7 @@ function animate() {
   const dt=Math.min(clock.getDelta(),.04);
   animateWater(clock.elapsedTime);
   updateClimbingSigils(clock.elapsedTime);
+  updateGuardianEncounter(dt);
   const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
   const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
   const climbingHandled=updateClimbing(dt,forward,side);
@@ -916,6 +1061,17 @@ function animate() {
   climbCaption.textContent=climbState.active?climbState.message:(nearGuild?"G: "+(climbState.learned?"인장 1개로 숙련도 강화":"벽타기 배우기")+" · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:(climbState.learned?"E: 암벽 등반 시작 · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:climbState.message));
   const nearbyCave=caveInteractables.find(target=>target.mesh.visible && Math.hypot(player.position.x-target.position.x,player.position.z-target.position.z)<16);
   cavePanel.textContent=nearbyCave?("F: "+nearbyCave.label+" 조사 · 파편 "+caveProgress.fragments+"/3 · 장치 "+caveProgress.activatedPylons.length+"/3"):("동굴 탐험 · 파편 "+caveProgress.fragments+"/3 · 장치 "+caveProgress.activatedPylons.length+"/3 · "+caveMessage);
+  playerHpFill.style.width=(combatState.hp/combatState.maxHp*100)+"%";
+  playerHpText.textContent="HP "+combatState.hp+" / "+combatState.maxHp;
+  if(combatState.invulnerability>0)combatCaption.textContent="피격 보호 "+combatState.invulnerability.toFixed(1)+"초 · J: 기본 공격";
+  else if(guardianState.phase!=="active")combatCaption.textContent="J: 기본 공격 · "+(guardianState.phase==="defeated"?"보상 획득 완료":"고대 수호자 봉인 상태");
+  else combatCaption.textContent="J: 기본 공격 · "+guardianMessage;
+  if(guardianState.phase!=="dormant"){
+    guardianPanel.style.display="block";
+    guardianHpFill.style.width=(guardianState.hp/guardianState.maxHp*100)+"%";
+    guardianHpText.textContent=guardianState.hp+" / "+guardianState.maxHp;
+    guardianStatus.textContent=guardianState.phase==="defeated"?"처치 완료 · "+(caveProgress.rewardClaimed?"고대 수호자의 핵 획득":"보상 처리 중"):guardianMessage;
+  }
   renderer.render(scene,camera);
 }
 animate();
