@@ -5,7 +5,7 @@ export const smooth = (a,b,x)=>{
 };
 const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
 const routeLength=points=>points.slice(1).reduce((sum,p,i)=>sum+distance(points[i],p),0);
-const mainPoints=[[-550,-400],[-535,-430],[-510,-465],[-480,-500],[-445,-530],[-405,-560]];
+const mainPoints=[[-550,-400],[-535,-430],[-510,-465],[-480,-500],[-445,-530],[-405,-560],[-405,-610],[-435,-650],[-475,-675]];
 const junctionProgress=routeLength(mainPoints);
 export const CAVE_ROUTES=[
   {name:"main",startProgress:0,points:mainPoints},
@@ -25,7 +25,8 @@ export function caveCarveInfluence(x,z){
   }
   const chamberDistance=Math.hypot((x+455)*.92,(z+520)*1.08);
   const deepChamberDistance=Math.hypot((x+405)*.92,(z+560)*1.08);
-  return Math.max(influence,smooth(88,54,chamberDistance)*.92,smooth(78,48,deepChamberDistance)*.95);
+  const innerSanctumDistance=Math.hypot((x+475)*.92,(z+675)*1.08);
+  return Math.max(influence,smooth(88,54,chamberDistance)*.92,smooth(78,48,deepChamberDistance)*.95,smooth(70,45,innerSanctumDistance)*.96);
 }
 export function caveProgressAt(x,z){
   let nearestDistance=Infinity,nearestProgress=0;
