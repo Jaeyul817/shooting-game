@@ -81,3 +81,8 @@ This is an early traversal prototype. Edge transitions, corner traversal, climbi
 - Cave geometry calculations are extracted into `src/cave-geometry.js` and covered by six Node.js regression tests.
 - The follow camera now ray-checks terrain and cave ceilings; player head height is limited by an upward ceiling ray while jumping.
 - These checks are source-level and numerical only. Actual browser traversal, visual clearance, and camera feel still need hands-on validation.
+
+
+## Ancient guardian combat prototype
+
+The inner sanctum now connects to a first combat loop: press `F` at the unlocked altar to awaken the guardian, use `J` for a forward basic attack, and move out of the red telegraph zones. The guardian has 600 HP and three telegraphed area patterns. Defeating it records a one-time Ancient Guardian Core reward in cave progression. The current reward is progression-only; inventory and equipment stat integration are not implemented yet. Automated combat rules are tested, while browser feel and visual timing still require hands-on verification.
