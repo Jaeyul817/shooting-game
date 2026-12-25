@@ -64,10 +64,14 @@ test("targeted crystal attack uses the player's telegraph position", () => {
   boss = result.state;
   result = updateGuardian(boss, 1.2, { x: 0, z: 0 }, bossPosition);
   boss = result.state;
-  result = updateGuardian(boss, 1.3, { x: 10, z: 0 }, bossPosition);
+  result = updateGuardian(boss, 0.3, { x: 0, z: 0 }, bossPosition);
+  boss = result.state;
+  result = updateGuardian(boss, 1.3, { x: 0, z: 0 }, bossPosition);
+  boss = result.state;
+  result = updateGuardian(boss, 0.4, { x: 10, z: 0 }, bossPosition);
   boss = result.state;
   assert.equal(result.event.pattern, "crystal");
-  result = updateGuardian(boss, 1.4, { x: 10, z: 0 }, bossPosition);
+  result = updateGuardian(boss, 1.4, { x: 25, z: 0 }, bossPosition);
   assert.equal(result.event.hit, false);
 });
 
