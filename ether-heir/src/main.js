@@ -567,6 +567,7 @@ function addCaveNetwork() {
     guardianMesh.add(shard);
   }
   guardianMesh.position.set(sanctumX,sanctumY,sanctumZ);
+  guardianMesh.scale.setScalar(.78);
   guardianMesh.visible=false;
   guardianMesh.traverse(object=>{if(object.isMesh)object.castShadow=true;});
   scene.add(guardianMesh);
@@ -958,13 +959,17 @@ function updateGuardianEncounter(dt){
   const playerPosition={x:player.position.x,z:player.position.z};
   const result=updateGuardian(guardianState,dt,playerPosition,bossPosition);
   guardianState=result.state;
+  if(player.userData.hitFlash>0){
+    player.userData.hitFlash=Math.max(0,player.userData.hitFlash-dt);
+    if(player.userData.hitFlash===0){body.material.emissive=new THREE.Color(0x000000);body.material.emissiveIntensity=0;}
+  }
   if(guardianMesh){
     guardianMesh.rotation.y+=dt*.22;
     const bob=guardianState.patternPhase==="telegraph"?Math.sin(performance.now()*.012)*.35:0;
     guardianMesh.position.y=heightAt(bossPosition.x,bossPosition.z)+bob;
     if(guardianMesh.userData.flash>0){
       guardianMesh.userData.flash=Math.max(0,guardianMesh.userData.flash-dt);
-      guardianMesh.scale.setScalar(guardianMesh.userData.flash>0?1.035:1);
+      guardianMesh.scale.setScalar(guardianMesh.userData.flash>0?.81:.78);
     }
   }
   if(result.event?.type==="telegraph"){
@@ -981,6 +986,8 @@ function updateGuardianEncounter(dt){
       if(hit.hit){
         guardianMessage="수호자의 공격에 맞았습니다. 피해 "+hit.damage;
         player.userData.hitFlash=.22;
+        body.material.emissive=new THREE.Color(0x8d2424);
+        body.material.emissiveIntensity=1.2;
       }
     }else guardianMessage="공격을 피했습니다!";
   }
