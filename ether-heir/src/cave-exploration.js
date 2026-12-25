@@ -7,6 +7,7 @@ export function createCaveProgress() {
     activatedPylons: [],
     vaultOpen: false,
     bossAwakened: false,
+    bossDefeated: false,
     rewardClaimed: false
   };
 }
@@ -57,8 +58,13 @@ export function interactCave(progress, target) {
     next.bossAwakened = true;
     return { progress: next, changed: true, awakenBoss: true, message: "제단의 핵이 빛나며 고대 수호자가 깨어납니다!" };
   }
+  if (type === "boss-defeated") {
+    if (!next.bossAwakened) return { progress: next, changed: false, message: "수호자가 아직 깨어나지 않았습니다." };
+    next.bossDefeated = true;
+    return { progress: next, changed: true, message: "고대 수호자가 쓰러졌습니다. 핵을 획득할 수 있습니다." };
+  }
   if (type === "boss-reward") {
-    if (!next.bossAwakened) return { progress: next, changed: false, message: "아직 수호자의 흔적이 없습니다." };
+    if (!next.bossAwakened || !next.bossDefeated) return { progress: next, changed: false, message: "수호자를 먼저 쓰러뜨려야 합니다." };
     if (next.rewardClaimed) return { progress: next, changed: false, message: "제단의 보상을 이미 획득했습니다." };
     next.rewardClaimed = true;
     return { progress: next, changed: true, claimReward: true, message: "고대 수호자의 핵을 획득했습니다." };
