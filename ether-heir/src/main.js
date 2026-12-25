@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CAVE_ROUTES, blendCaveFloor } from "./cave-geometry.js";
+import { createCaveProgress, interactCave } from "./cave-exploration.js";
 
 const WORLD_SIZE = 2000;
 const HALF = WORLD_SIZE / 2;
@@ -69,6 +70,9 @@ function heightAt(x, z) {
 
 let terrainMesh=null;
 const caveCollisionMeshes=[];
+const caveInteractables=[];
+const caveProgress=createCaveProgress();
+let ancientGate=null;
 function makeTerrain() {
   const positions = [];
   const colors = [];
@@ -386,6 +390,7 @@ function addCaveNetwork() {
     crystal.scale.set(.8,1.2,.8);
     crystal.rotation.set(.15*i,.4*i,.08*i);
     crystal.castShadow=true;scene.add(crystal);
+    caveInteractables.push({type:"relic",mesh:crystal,position:crystal.position,label:"마력 파편"});
     const light=new THREE.PointLight(0x68d9d2,1.15,52,2);
     light.position.copy(crystal.position);scene.add(light);
   });
@@ -395,6 +400,7 @@ function addCaveNetwork() {
   pool.rotation.x=-Math.PI/2;
   pool.position.set(-300,heightAt(-300,-665)+.6,-665);
   scene.add(pool);
+  caveInteractables.push({type:"spring",mesh:pool,position:pool.position,label:"지하 샘"});
   const poolRing=new THREE.Mesh(new THREE.TorusGeometry(17,.65,7,40),new THREE.MeshStandardMaterial({color:0x8bd8d1,roughness:.3}));
   poolRing.rotation.x=Math.PI/2;poolRing.position.copy(pool.position);poolRing.position.y+=.2;scene.add(poolRing);
 
@@ -431,6 +437,7 @@ function addCaveNetwork() {
     wheel.rotation.z=Math.PI/2;wheel.position.set(x,1.4,z);cart.add(wheel);
   }
   cart.position.set(cartPoint.x,heightAt(cartPoint.x,cartPoint.z),cartPoint.z);
+  caveInteractables.push({type:"mine-cache",mesh:cart,position:cart.position,label:"광석 보관함"});
   cart.rotation.y=Math.atan2(mineCurve.getTangent(.78).x,mineCurve.getTangent(.78).z);
   scene.add(cart);
   const mineEnd=mineRoute.points[mineRoute.points.length-1];
@@ -455,6 +462,8 @@ function addCaveNetwork() {
   const gateMat=new THREE.MeshStandardMaterial({color:0x343d3b,metalness:.48,roughness:.62});
   const gate=new THREE.Mesh(new THREE.BoxGeometry(25,27,2),gateMat);
   gate.position.set(deepX,deepY+14,-590);scene.add(gate);
+  ancientGate=gate;
+  caveInteractables.push({type:"gate",mesh:gate,position:gate.position,label:"고대 봉인문"});
   const gateFrame=new THREE.Mesh(new THREE.TorusGeometry(15,1.8,8,36),new THREE.MeshStandardMaterial({color:0x88734c,metalness:.65,roughness:.4}));
   gateFrame.position.set(deepX,deepY+14,-592);scene.add(gateFrame);
   const gateRune=new THREE.PointLight(0xd5a85b,1.8,58,2);
@@ -622,6 +631,11 @@ document.querySelector("#game").append(climbPanel);
 const climbFill=document.querySelector("#climb-fill");
 const climbRank=document.querySelector("#climb-rank");
 const climbCaption=document.querySelector("#climb-caption");
+let caveMessage="동굴의 빛나는 흔적을 조사해 보세요.";
+const cavePanel=document.createElement("div");
+cavePanel.id="cave-panel";
+cavePanel.style.cssText="position:absolute;left:50%;bottom:108px;transform:translateX(-50%);padding:9px 15px;border:1px solid rgba(151,224,211,.55);border-radius:10px;background:rgba(9,22,22,.78);color:#e8fff6;font:13px sans-serif;letter-spacing:.2px;pointer-events:none;white-space:nowrap;";
+document.querySelector("#game").append(cavePanel);
 
 const keys = {};
 let yaw=0, pitch=-0.18, velocityY=0, grounded=true, locked=false;
@@ -653,6 +667,7 @@ document.addEventListener("keydown",e=>{
   } else if(e.code==="Space" && grounded){velocityY=18;grounded=false;}
   if(e.code==="KeyG" && !e.repeat) learnClimbingAtGuild();
   if(e.code==="KeyE" && !e.repeat) tryStartClimb();
+  if(e.code==="KeyF" && !e.repeat) tryCaveInteraction();
 });
 document.addEventListener("keyup",e=>keys[e.code]=false);
 
@@ -723,6 +738,28 @@ function updateClimbingSigils(time){
       climbState.message="등반 인장 획득! 현재 "+climbState.tokens+"개 보유.";
     }
   }
+}
+
+function tryCaveInteraction() {
+  let nearest=null, nearestDistance=Infinity;
+  for(const target of caveInteractables){
+    if(!target.mesh.visible) continue;
+    const distance=Math.hypot(player.position.x-target.position.x,player.position.z-target.position.z);
+    if(distance<nearestDistance){nearest=target;nearestDistance=distance;}
+  }
+  if(!nearest || nearestDistance>16){
+    caveMessage="주변에 조사할 대상이 없습니다.";
+    return;
+  }
+  const result=interactCave(caveProgress,nearest.type);
+  Object.assign(caveProgress,result.progress);
+  caveMessage=result.message;
+  if(result.hideTarget) nearest.mesh.visible=false;
+  if(result.openGate && ancientGate){
+    ancientGate.rotation.y=Math.PI/2;
+    ancientGate.position.x+=12.5;
+  }
+  if(result.restoreStamina) climbState.stamina=climbState.maxStamina;
 }
 
 function regionName(x,z) {
@@ -801,6 +838,8 @@ function animate() {
   climbRank.textContent=climbState.learned?"숙련 "+climbState.mastery+"/10":"미습득";
   const nearGuild=Math.hypot(player.position.x-guildTrainerPosition.x,player.position.z-guildTrainerPosition.z)<48;
   climbCaption.textContent=climbState.active?climbState.message:(nearGuild?"G: "+(climbState.learned?"인장 1개로 숙련도 강화":"벽타기 배우기")+" · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:(climbState.learned?"E: 암벽 등반 시작 · 등반 인장 "+climbState.tokens+"개 · "+climbState.message:climbState.message));
+  const nearbyCave=caveInteractables.find(target=>target.mesh.visible && Math.hypot(player.position.x-target.position.x,player.position.z-target.position.z)<16);
+  cavePanel.textContent=nearbyCave?("F: "+nearbyCave.label+" 조사 · 파편 "+caveProgress.fragments+"/3"):("동굴 탐험 · 마력 파편 "+caveProgress.fragments+"/3 · "+caveMessage);
   renderer.render(scene,camera);
 }
 animate();
