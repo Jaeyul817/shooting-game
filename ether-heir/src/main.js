@@ -523,9 +523,10 @@ function addCaveNetwork() {
   vaultBase.position.set(sanctumX,sanctumY+2,sanctumZ);scene.add(vaultBase);
   innerVaultMesh=new THREE.Group();
   const vaultCore=new THREE.Mesh(new THREE.IcosahedronGeometry(5.5,1),new THREE.MeshStandardMaterial({color:0x9b8050,emissive:0x33210b,emissiveIntensity:.5,metalness:.55,roughness:.24}));
-  vaultCore.position.set(sanctumX,sanctumY+10,sanctumZ);
+  vaultCore.position.set(0,0,0);
   const vaultRing=new THREE.Mesh(new THREE.TorusGeometry(8,.7,8,48),sanctumGold);
-  vaultRing.position.set(sanctumX,sanctumY+10,sanctumZ);vaultRing.rotation.x=Math.PI/2;
+  vaultRing.position.set(0,0,0);vaultRing.rotation.x=Math.PI/2;
+  innerVaultMesh.position.set(sanctumX,sanctumY+10,sanctumZ);
   innerVaultMesh.add(vaultCore,vaultRing);scene.add(innerVaultMesh);
   caveInteractables.push({type:"vault",mesh:innerVaultMesh,position:innerVaultMesh.position,label:"중앙 제단"});
 
@@ -540,6 +541,8 @@ function addCaveNetwork() {
   mineLabel.position.y=heightAt(-515,-635)+17;
   const deepLabel=addLabel("심층 유적",-405,-560,"#f2d59a");
   deepLabel.position.y=heightAt(-405,-560)+18;
+  const sanctumLabel=addLabel("고대 제단",-475,-675,"#f2d59a");
+  sanctumLabel.position.y=heightAt(-475,-675)+16;
 }
 
 function addCanyonFloor() {
