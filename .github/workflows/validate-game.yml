@@ -22,5 +22,7 @@ jobs:
         run: node --input-type=module --check < ether-heir/src/main.js
       - name: Check cave geometry module syntax
         run: node --check ether-heir/src/cave-geometry.js
-      - name: Run cave geometry tests
+      - name: Check cave exploration module syntax
+        run: node --check ether-heir/src/cave-exploration.js
+      - name: Run cave system tests
         run: node --test ether-heir/test/*.test.js
