@@ -123,15 +123,21 @@ test("the same pylon cannot be counted twice", () => {
   assert.equal(duplicate.progress.activatedPylons.length, 1);
 });
 
-test("vault reward can be claimed once after all pylons activate", () => {
+test("vault awakens the guardian and reward is claimed only after the boss is defeated", () => {
   let state = createCaveProgress();
   state.gateOpen = true;
   for (const id of ["north", "southwest", "southeast"]) {
     state = interactCave(state, { type: "pylon", id }).progress;
   }
-  const first = interactCave(state, "vault");
+  const awakened = interactCave(state, "vault");
+  assert.equal(awakened.awakenBoss, true);
+  assert.equal(awakened.progress.bossAwakened, true);
+  const earlyReward = interactCave(awakened.progress, "boss-reward");
+  assert.equal(earlyReward.changed, false);
+  const defeatedProgress = { ...awakened.progress, bossDefeated: true };
+  const first = interactCave(defeatedProgress, "boss-reward");
+  assert.equal(first.changed, true);
   assert.equal(first.claimReward, true);
-  assert.equal(first.progress.rewardClaimed, true);
-  const second = interactCave(first.progress, "vault");
+  const second = interactCave(first.progress, "boss-reward");
   assert.equal(second.changed, false);
 });
