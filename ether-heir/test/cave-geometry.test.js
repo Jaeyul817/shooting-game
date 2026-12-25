@@ -57,3 +57,38 @@ test("deep chamber and abandoned mine endpoints are carved into the underground 
   assert.ok(caveFloorAt(-405,-560)<40.5);
   assert.ok(caveFloorAt(-515,-635)<40.5);
 });
+
+import { createCaveProgress, interactCave } from "../src/cave-exploration.js";
+
+test("mine cache grants two fragments only once", () => {
+  const state = createCaveProgress();
+  const first = interactCave(state, "mine-cache");
+  assert.equal(first.progress.fragments, 2);
+  assert.equal(first.hideTarget, true);
+  const second = interactCave(first.progress, "mine-cache");
+  assert.equal(second.progress.fragments, 2);
+  assert.equal(second.changed, false);
+});
+
+test("three fragments unlock the ancient gate", () => {
+  let state = createCaveProgress();
+  state = interactCave(state, "mine-cache").progress;
+  state = interactCave(state, "relic").progress;
+  const opened = interactCave(state, "gate");
+  assert.equal(opened.progress.gateOpen, true);
+  assert.equal(opened.openGate, true);
+});
+
+test("gate remains closed when fragments are insufficient", () => {
+  const result = interactCave(createCaveProgress(), "gate");
+  assert.equal(result.progress.gateOpen, false);
+  assert.equal(result.changed, false);
+});
+
+test("underground spring restores stamina only once", () => {
+  const first = interactCave(createCaveProgress(), "spring");
+  assert.equal(first.restoreStamina, true);
+  const second = interactCave(first.progress, "spring");
+  assert.equal(second.restoreStamina, undefined);
+  assert.equal(second.changed, false);
+});
