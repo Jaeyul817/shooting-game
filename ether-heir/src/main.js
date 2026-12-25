@@ -822,20 +822,18 @@ function tryCaveInteraction() {
     ancientGate.position.x+=12.5;
   }
   if(result.activatePylon){
-    nearest.mesh.traverse(object=>{
-      if(object.isMesh && object.material){
-        object.material.emissive=new THREE.Color(0x38d9c8);
-        object.material.emissiveIntensity=1.8;
-      }
-    });
+    const rune=nearest.mesh.children[2];
+    if(rune?.material){
+      rune.material.emissive=new THREE.Color(0x38d9c8);
+      rune.material.emissiveIntensity=1.8;
+    }
   }
   if(result.openVault && innerVaultMesh){
-    innerVaultMesh.traverse(object=>{
-      if(object.isMesh && object.material){
-        object.material.emissive=new THREE.Color(0xf2bd55);
-        object.material.emissiveIntensity=2.2;
-      }
-    });
+    const core=innerVaultMesh.children[0];
+    if(core?.material){
+      core.material.emissive=new THREE.Color(0xf2bd55);
+      core.material.emissiveIntensity=2.2;
+    }
   }
   if(result.restoreStamina) climbState.stamina=climbState.maxStamina;
 }
